@@ -28,6 +28,9 @@ var (
 	SockDir = "/var/lib/kubelet/plugins_registry"
 	// DeprecatedSockDir is the deprecated Kubelet device plugin socket directory
 	DeprecatedSockDir = "/var/lib/kubelet/device-plugins"
+	// SkipTopology is used to indicate if topology info should be skipped even on numa nodes.
+	// Default is to not skip.
+	SkipTopology = false
 )
 
 const (
@@ -155,7 +158,8 @@ type AuxNetDeviceSelectors struct {
 
 // ResourceConfList is list of ResourceConfig
 type ResourceConfList struct {
-	ResourceList []ResourceConfig `json:"resourceList"` // config file: "resourceList" :[{<ResourceConfig configs>},{},{},...]
+	SkipTopology bool             `json:"skipTopology,omitempty"` // Ignore topology even on numa nodes.
+	ResourceList []ResourceConfig `json:"resourceList"`           // config file: "resourceList" :[{<ResourceConfig configs>},{},{},...]
 }
 
 // ResourceServer is gRPC server implements K8s device plugin api
