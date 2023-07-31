@@ -87,9 +87,9 @@ func (rm *resourceManager) readConfig() error {
 	if err = json.Unmarshal(rawBytes, resources); err != nil {
 		return fmt.Errorf("error unmarshalling raw bytes %v please make sure the config is in json format", err)
 	}
-	types.SkipTopology = resources.SkipTopology
 	for i := range resources.ResourceList {
 		conf := &resources.ResourceList[i]
+		conf.ExcludeTopology = resources.SkipTopology
 		// Validate deviceType
 		if conf.DeviceType == "" {
 			conf.DeviceType = types.NetDeviceType // Default to NetDeviceType

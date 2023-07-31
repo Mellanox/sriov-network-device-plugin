@@ -28,9 +28,6 @@ var (
 	SockDir = "/var/lib/kubelet/plugins_registry"
 	// DeprecatedSockDir is the deprecated Kubelet device plugin socket directory
 	DeprecatedSockDir = "/var/lib/kubelet/device-plugins"
-	// SkipTopology is used to indicate if topology info should be skipped even on numa nodes.
-	// Default is to not skip.
-	SkipTopology = false
 )
 
 const (
