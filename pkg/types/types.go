@@ -155,7 +155,7 @@ type AuxNetDeviceSelectors struct {
 
 // ResourceConfList is list of ResourceConfig
 type ResourceConfList struct {
-	SkipTopology bool             `json:"skipTopology,omitempty"` // Ignore topology even on numa nodes.
+	SkipTopology *bool            `json:"skipTopology,omitempty"` // Ignore topology even on numa nodes.
 	ResourceList []ResourceConfig `json:"resourceList"`           // config file: "resourceList" :[{<ResourceConfig configs>},{},{},...]
 }
 

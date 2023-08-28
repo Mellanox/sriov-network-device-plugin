@@ -89,7 +89,9 @@ func (rm *resourceManager) readConfig() error {
 	}
 	for i := range resources.ResourceList {
 		conf := &resources.ResourceList[i]
-		conf.ExcludeTopology = resources.SkipTopology
+		if resources.SkipTopology != nil {
+			conf.ExcludeTopology = *resources.SkipTopology
+		}
 		// Validate deviceType
 		if conf.DeviceType == "" {
 			conf.DeviceType = types.NetDeviceType // Default to NetDeviceType
