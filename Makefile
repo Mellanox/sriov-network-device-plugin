@@ -7,6 +7,7 @@ export GOPATH?=$(shell go env GOPATH)
 BINDIR=$(CURDIR)/bin
 # Build info
 BINARY_NAME=sriovdp
+BINARY_NAME_CHECKER=sriovdpchecker
 BUILDDIR=$(CURDIR)/build
 PKGS = $(or $(PKG),$(shell go list ./... | grep -v ".*/mocks"))
 # Test artifacts and settings
@@ -50,8 +51,9 @@ $(BINDIR) $(BUILDDIR) $(COVERAGE_DIR): ; $(info Creating directory $@...)
 	$Q mkdir -p $@
 
 .PHONY: build
-build: | $(BUILDDIR) ; $(info Building $(BINARY_NAME)...) @ ## Build SR-IOV Network device plugin
+build: | $(BUILDDIR) ; $(info Building $(BINARY_NAME) $(BINARY_NAME_CHECKER)...) @ ## Build SR-IOV Network device plugin
 	$Q cd $(CURDIR)/cmd/$(BINARY_NAME) && $(GO_BUILD_OPTS) go build -ldflags '$(GO_LDFLAGS)' $(GO_FLAGS) -o $(BUILDDIR)/$(BINARY_NAME) $(GO_TAGS) -v
+	$Q cd $(CURDIR)/cmd/$(BINARY_NAME_CHECKER) && $(GO_BUILD_OPTS) go build -ldflags '$(GO_LDFLAGS)' $(GO_FLAGS) -o $(BUILDDIR)/$(BINARY_NAME_CHECKER) $(GO_TAGS) -v
 	$(info Done!)
 
 GOLANGCI_LINT = $(BINDIR)/golangci-lint
