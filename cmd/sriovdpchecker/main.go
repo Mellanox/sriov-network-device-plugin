@@ -19,6 +19,8 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+
+	"github.com/k8snetworkplumbingwg/sriov-network-device-plugin/pkg/utils"
 )
 
 const (
@@ -74,7 +76,16 @@ func main() {
 			resourcePrefix = ""
 		}
 
+		if resourcePrefix != "" && !utils.ValidResourcePrefix(resourcePrefix) {
+			fmt.Println("Invalid resource prefix")
+			os.Exit(1)
+		}
+
 		if nameOk {
+			if !utils.ValidResourceName(resourceName) {
+				fmt.Printf("Invalid resource name: %s\n", resourceName)
+				os.Exit(1)
+			}
 			// Construct the socket file name using the naming convention:
 			// <resourcePrefix>_<resourceName>.sock
 			formattedName := fmt.Sprintf("%s_%s.sock", resourcePrefix, resourceName)

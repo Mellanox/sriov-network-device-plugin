@@ -7,7 +7,6 @@ LOG_DIR=""
 LOG_LEVEL=10
 RESOURCE_PREFIX=""
 CONFIG_FILE=""
-CLI_PARAMS=""
 USE_CDI=false
 
 usage()
@@ -24,9 +23,22 @@ usage()
 }
 
 while [ "$1" != "" ]; do
-    PARAM="$(echo "$1" | awk -F= '{print $1}')"
-    VALUE="$(echo "$1" | awk -F= '{print $2}')"
-    case $PARAM in
+    case "$1" in
+        *=*)
+            PARAM="${1%%=*}"
+            VALUE="${1#*=}"
+            ;;
+        -h|--help|--use-cdi)
+            PARAM="$1"
+            VALUE=""
+            ;;
+        *)
+            echo "ERROR: invalid parameter format \"$1\""
+            usage
+            exit 1
+            ;;
+    esac
+    case "$PARAM" in
         -h | --help)
             usage
             exit
@@ -55,26 +67,32 @@ while [ "$1" != "" ]; do
     shift
 done
 
-CLI_PARAMS="-v $LOG_LEVEL"
+set -- -v "$LOG_LEVEL"
 
 if [ "$LOG_DIR" != "" ]; then
+    case "$LOG_DIR" in
+        *..* | /*)
+            echo "ERROR: invalid log directory"
+            exit 1
+            ;;
+    esac
+
     mkdir -p "/var/log/$LOG_DIR"
-    CLI_PARAMS="$CLI_PARAMS --log_dir /var/log/$LOG_DIR --alsologtostderr"
+    set -- "$@" --log_dir "/var/log/$LOG_DIR" --alsologtostderr
 else
-    CLI_PARAMS="$CLI_PARAMS --logtostderr"
+    set -- "$@" --logtostderr
 fi
 
 if [ "$RESOURCE_PREFIX" != "" ]; then
-    CLI_PARAMS="$CLI_PARAMS --resource-prefix $RESOURCE_PREFIX"
+    set -- "$@" --resource-prefix "$RESOURCE_PREFIX"
 fi
 
 if [ "$CONFIG_FILE" != "" ]; then
-    CLI_PARAMS="$CLI_PARAMS --config-file $CONFIG_FILE"
+    set -- "$@" --config-file "$CONFIG_FILE"
 fi
 
 if [ "$USE_CDI" = true ]; then
-    CLI_PARAMS="$CLI_PARAMS --use-cdi"
+    set -- "$@" --use-cdi
 fi
-set -f
-# shellcheck disable=SC2086
-exec $SRIOV_DP_SYS_BINARY_DIR/sriovdp $CLI_PARAMS
+
+exec "$SRIOV_DP_SYS_BINARY_DIR/sriovdp" "$@"

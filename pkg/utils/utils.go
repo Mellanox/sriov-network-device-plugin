@@ -303,6 +303,13 @@ func ValidResourceName(name string) bool {
 	return validString.MatchString(name)
 }
 
+// ValidResourcePrefix returns true if it contains permitted characters otherwise false
+func ValidResourcePrefix(prefix string) bool {
+	// prefix regex
+	var validString = regexp.MustCompile(`^[a-zA-Z0-9._-]+$`)
+	return validString.MatchString(prefix)
+}
+
 // GetVFIODeviceFile returns a vfio device files for vfio-pci bound PCI device's PCI address
 func GetVFIODeviceFile(dev string) (devFileHost, devFileContainer string, err error) {
 	// Get iommu group for this device
@@ -370,7 +377,9 @@ func GetUIODeviceFile(dev string) (devFile string, err error) {
 	if err != nil {
 		return
 	}
-
+	if len(files) == 0 {
+		return "", fmt.Errorf("GetUIODeviceFile(): no UIO device found for: %s", dev)
+	}
 	// uio directory should only contain one directory e.g uio1
 	// assuption is there's a corresponding device file in /dev e.g. /dev/uio1
 	devFile = filepath.Join(devDir, files[0].Name())

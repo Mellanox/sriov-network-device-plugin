@@ -83,7 +83,7 @@ func (rm *resourceManager) readConfig() error {
 		return fmt.Errorf("error reading file %s, %v", rm.configFile, err)
 	}
 
-	glog.Infof("raw ResourceList: %s", rawBytes)
+	glog.V(5).Infof("raw ResourceList: %s", rawBytes)
 	if err = json.Unmarshal(rawBytes, resources); err != nil {
 		return fmt.Errorf("error unmarshalling raw bytes %v please make sure the config is in json format", err)
 	}
@@ -211,6 +211,10 @@ func (rm *resourceManager) validConfigs() bool {
 		// resourcePrefix might be overridden for a given resource pool
 		resourcePrefix := rm.cliParams.resourcePrefix
 		if conf.ResourcePrefix != "" {
+			if !utils.ValidResourcePrefix(conf.ResourcePrefix) {
+				glog.Errorf("resource prefix \"%s\" contains invalid characters", conf.ResourcePrefix)
+				return false
+			}
 			resourcePrefix = conf.ResourcePrefix
 		}
 
