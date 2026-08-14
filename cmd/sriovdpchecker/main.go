@@ -1,9 +1,13 @@
+// SPDX-FileCopyrightText: Copyright (c) 2023-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
 // Package main implements sriovdpchecker, a health check utility for the SR-IOV Network Device Plugin.
 //
 // This tool performs health checks by:
-// 1. Reading the device plugin configuration from /etc/pcidp/config.json
-// 2. Validating that all configured resources have corresponding Unix socket files
-// 3. Testing connectivity to each socket to ensure the device plugin is responsive
+//  1. Reading the device plugin configuration from /etc/pcidp/config.json
+//  2. For each resource, checking whether any of its configured PFs are present on this node
+//  3. For resources with a present PF, validating that the corresponding Unix socket file
+//     exists and is responsive
 //
 // The checker is typically used as a Docker HEALTHCHECK command to monitor
 // the health status of the SR-IOV device plugin container.
@@ -19,6 +23,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/k8snetworkplumbingwg/sriov-network-device-plugin/pkg/utils"
 )
@@ -31,6 +36,9 @@ const (
 	// DefaultConfig is the default location of the SR-IOV device plugin configuration file.
 	// This file contains the resource definitions that the plugin manages.
 	DefaultConfig = "/etc/pcidp/config.json"
+
+	// sysClassNetDir contains network interfaces on the node.
+	sysClassNetDir = "/sys/class/net"
 )
 
 // main performs comprehensive health checks for the SR-IOV device plugin.
@@ -86,6 +94,13 @@ func main() {
 				fmt.Printf("Invalid resource name: %s\n", resourceName)
 				os.Exit(1)
 			}
+
+			// Skip resources with no configured PFs on this node.
+			selectors, hasSelectors := resource["selectors"]
+			if hasSelectors && !selectorsHaveLocalPF(selectors, sysClassNetDir) {
+				fmt.Printf("Skipping resource %s: none of its configured PFs are present on this node.\n", resourceName)
+				continue
+			}
 			// Construct the socket file name using the naming convention:
 			// <resourcePrefix>_<resourceName>.sock
 			formattedName := fmt.Sprintf("%s_%s.sock", resourcePrefix, resourceName)
@@ -115,4 +130,64 @@ func main() {
 
 	// If we reach here, all health checks passed successfully
 	// Exit with code 0 to indicate healthy status
+}
+
+// selectorsHaveLocalPF reports whether selectors have an SR-IOV PF on this node.
+// Selectors without pfNames remain applicable.
+func selectorsHaveLocalPF(selectors interface{}, netDir string) bool {
+	switch selectors := selectors.(type) {
+	case map[string]interface{}:
+		return selectorHasLocalPF(selectors, netDir)
+	case []interface{}:
+		if len(selectors) == 0 {
+			return true
+		}
+		for _, selector := range selectors {
+			selectorMap, ok := selector.(map[string]interface{})
+			if !ok || selectorHasLocalPF(selectorMap, netDir) {
+				return true
+			}
+		}
+		return false
+	default:
+		// Keep checking when the configuration cannot be interpreted.
+		return true
+	}
+}
+
+// selectorHasLocalPF reports whether a selector has no pfNames or names a local SR-IOV PF.
+func selectorHasLocalPF(selector map[string]interface{}, netDir string) bool {
+	pfNames, ok := selector["pfNames"].([]interface{})
+	if !ok || len(pfNames) == 0 {
+		return true
+	}
+
+	interfaces, err := os.ReadDir(netDir)
+	if err != nil {
+		// Keep checking when sysfs cannot be read.
+		return true
+	}
+
+	for _, entry := range pfNames {
+		pfName, ok := entry.(string)
+		if !ok {
+			return true
+		}
+		baseName := strings.SplitN(pfName, "#", 2)[0]
+		for _, iface := range interfaces {
+			// Match the device plugin's case-insensitive PF selector.
+			if strings.EqualFold(iface.Name(), baseName) {
+				_, err := os.Stat(filepath.Join(netDir, iface.Name(), "device", "sriov_totalvfs"))
+				if err == nil {
+					return true
+				}
+				if !os.IsNotExist(err) {
+					// Keep checking when the PF cannot be inspected.
+					return true
+				}
+			}
+		}
+	}
+
+	return false
 }
