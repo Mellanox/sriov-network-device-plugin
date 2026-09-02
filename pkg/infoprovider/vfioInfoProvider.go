@@ -26,9 +26,10 @@ import (
 vfioInfoProvider implements DeviceInfoProvider
 */
 type vfioInfoProvider struct {
-	pciAddr          string
-	vfioMount        string
-	vfioDevContainer string
+	pciAddr           string
+	vfioMount         string
+	vfioDevContainer  string
+	vfioCdevContainer string
 }
 
 // NewVfioInfoProvider create instance of VFIO DeviceInfoProvider
@@ -66,6 +67,18 @@ func (rp *vfioInfoProvider) GetDeviceSpecs() []*pluginapi.DeviceSpec {
 		rp.vfioDevContainer = vfioDevContainer
 	}
 
+	vfioCdevHost, vfioCdevContainer, cdevErr := utils.GetVFIOCdevFile(rp.pciAddr)
+	if cdevErr != nil {
+		glog.V(4).Infof("GetDeviceSpecs(): no vfio cdev path for device %s: %s", rp.pciAddr, cdevErr.Error())
+	} else {
+		devSpecs = append(devSpecs, &pluginapi.DeviceSpec{
+			HostPath:      vfioCdevHost,
+			ContainerPath: vfioCdevContainer,
+			Permissions:   "mrw",
+		})
+		rp.vfioCdevContainer = vfioCdevContainer
+	}
+
 	return devSpecs
 }
 
@@ -74,6 +87,9 @@ func (rp *vfioInfoProvider) GetEnvVal() types.AdditionalInfo {
 	envs["mount"] = "/dev/vfio/vfio"
 	if rp.vfioDevContainer != "" {
 		envs["dev-mount"] = rp.vfioDevContainer
+	}
+	if rp.vfioCdevContainer != "" {
+		envs["cdev-mount"] = rp.vfioCdevContainer
 	}
 
 	return envs

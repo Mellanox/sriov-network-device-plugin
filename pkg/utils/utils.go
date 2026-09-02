@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -361,6 +362,84 @@ func GetVFIODeviceFile(dev string) (devFileHost, devFileContainer string, err er
 	}
 
 	return devFileHost, devFileContainer, err
+}
+
+// GetVFIOCdevFile returns the VFIO cdev path (e.g. /dev/vfio/devices/vfio5) for a vfio-pci bound PCI device.
+func GetVFIOCdevFile(dev string) (devFileHost, devFileContainer string, err error) {
+	devPath := filepath.Join(sysBusPci, dev)
+	_, err = os.Lstat(devPath)
+	if err != nil {
+		err = fmt.Errorf("GetVFIOCdevFile(): could not get directory information for device: %s, err: %v", dev, err)
+		return devFileHost, devFileContainer, err
+	}
+
+	vfioDevPath := filepath.Join(devPath, "vfio-dev")
+	vfioDevName, err := resolveVFIOCdevName(vfioDevPath)
+	if err != nil {
+		return devFileHost, devFileContainer, err
+	}
+
+	devFileContainer = filepath.Join(devDir, "vfio", "devices", vfioDevName)
+	devFileHost = devFileContainer
+
+	return devFileHost, devFileContainer, err
+}
+
+func resolveVFIOCdevName(vfioDevPath string) (string, error) {
+	dirInfo, err := os.Lstat(vfioDevPath)
+	if err != nil {
+		return "", fmt.Errorf("GetVFIOCdevFile(): unable to find vfio-dev path %v", err)
+	}
+
+	if dirInfo.Mode()&os.ModeSymlink != 0 {
+		linkName, err := filepath.EvalSymlinks(vfioDevPath)
+		if err != nil {
+			return "", fmt.Errorf("GetVFIOCdevFile(): error reading symlink to vfio-dev %v", err)
+		}
+		return normalizeVFIOCdevName(filepath.Base(linkName))
+	}
+
+	if !dirInfo.IsDir() {
+		return "", fmt.Errorf("GetVFIOCdevFile(): invalid vfio-dev node type %s", dirInfo.Mode().String())
+	}
+
+	entries, err := os.ReadDir(vfioDevPath)
+	if err != nil {
+		return "", fmt.Errorf("GetVFIOCdevFile(): error reading vfio-dev directory %v", err)
+	}
+	if len(entries) == 0 {
+		return "", fmt.Errorf("GetVFIOCdevFile(): vfio-dev directory is empty")
+	}
+
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	sort.Strings(names)
+
+	for _, name := range names {
+		if normalized, err := normalizeVFIOCdevName(name); err == nil {
+			return normalized, nil
+		}
+	}
+
+	return "", fmt.Errorf("GetVFIOCdevFile(): unable to resolve vfio cdev entry from vfio-dev directory")
+}
+
+func normalizeVFIOCdevName(vfioDevName string) (string, error) {
+	if vfioDevName == "" || vfioDevName == "." || vfioDevName == string(filepath.Separator) {
+		return "", fmt.Errorf("GetVFIOCdevFile(): resolved vfio-dev name is invalid")
+	}
+
+	if strings.HasPrefix(vfioDevName, "vfio") {
+		return vfioDevName, nil
+	}
+
+	if _, convErr := strconv.Atoi(vfioDevName); convErr == nil {
+		return "vfio" + vfioDevName, nil
+	}
+
+	return "", fmt.Errorf("GetVFIOCdevFile(): invalid vfio-dev name %s", vfioDevName)
 }
 
 // GetUIODeviceFile returns a vfio device files for vfio-pci bound PCI device's PCI address

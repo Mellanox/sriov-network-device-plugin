@@ -329,6 +329,67 @@ var _ = Describe("In the utils package", func() {
 		),
 	)
 
+	DescribeTable("getting VFIO cdev device file",
+		func(fs *FakeFilesystem, device, expected string, shouldFail bool) {
+			defer fs.Use()()
+			actualHost, _, err := GetVFIOCdevFile(device)
+			Expect(actualHost).To(Equal(expected))
+			assertShouldFail(err, shouldFail)
+		},
+		Entry("could not get directory information for device",
+			&FakeFilesystem{},
+			"0000:01:00.0", "", true,
+		),
+		Entry("finding vfio-dev symlink fails",
+			&FakeFilesystem{Dirs: []string{"sys/bus/pci/devices/0000:01:10.0"}},
+			"0000:01:10.0", "", true,
+		),
+		Entry("vfio-dev directory is empty",
+			&FakeFilesystem{Dirs: []string{"sys/bus/pci/devices/0000:01:10.0/vfio-dev"}},
+			"0000:01:10.0", "", true,
+		),
+		Entry("vfio cdev file path is returned",
+			&FakeFilesystem{
+				Dirs: []string{
+					"sys/bus/pci/devices/0000:01:10.0",
+					"sys/devices/virtual/vfio/devices/vfio1",
+				},
+				Symlinks: map[string]string{
+					"sys/bus/pci/devices/0000:01:10.0/vfio-dev": "../../../../devices/virtual/vfio/devices/vfio1",
+				},
+			},
+			"0000:01:10.0", "/dev/vfio/devices/vfio1", false,
+		),
+		Entry("vfio cdev file path is returned when vfio-dev is a directory",
+			&FakeFilesystem{
+				Dirs: []string{
+					"sys/bus/pci/devices/0000:01:10.0/vfio-dev/vfio3",
+				},
+			},
+			"0000:01:10.0", "/dev/vfio/devices/vfio3", false,
+		),
+		Entry("numeric vfio-dev directory entry is normalized",
+			&FakeFilesystem{
+				Dirs: []string{
+					"sys/bus/pci/devices/0000:01:10.0/vfio-dev/4",
+				},
+			},
+			"0000:01:10.0", "/dev/vfio/devices/vfio4", false,
+		),
+		Entry("numeric vfio-dev basename is normalized",
+			&FakeFilesystem{
+				Dirs: []string{
+					"sys/bus/pci/devices/0000:01:10.0",
+					"sys/devices/virtual/vfio/devices/2",
+				},
+				Symlinks: map[string]string{
+					"sys/bus/pci/devices/0000:01:10.0/vfio-dev": "../../../../devices/virtual/vfio/devices/2",
+				},
+			},
+			"0000:01:10.0", "/dev/vfio/devices/vfio2", false,
+		),
+	)
+
 	DescribeTable("getting UIO device file",
 		func(fs *FakeFilesystem, device, expected string, shouldFail bool) {
 			defer fs.Use()()

@@ -64,6 +64,25 @@ var _ = Describe("vfioInfoProvider", func() {
 				{HostPath: "/dev/vfio/vfio", ContainerPath: "/dev/vfio/vfio", Permissions: "rw"},
 			},
 		),
+		Entry("PCI address passed with vfio cdev symlink, returns legacy and cdev specs",
+			&utils.FakeFilesystem{
+				Dirs: []string{
+					"sys/bus/pci/devices/0000:02:00.0",
+					"sys/kernel/iommu_groups/0",
+					"sys/devices/virtual/vfio/devices/vfio0",
+				},
+				Symlinks: map[string]string{
+					"sys/bus/pci/devices/0000:02:00.0/iommu_group": "../../../../kernel/iommu_groups/0",
+					"sys/bus/pci/devices/0000:02:00.0/vfio-dev":    "../../../../devices/virtual/vfio/devices/vfio0",
+				},
+			},
+			"0000:02:00.0",
+			[]*pluginapi.DeviceSpec{
+				{HostPath: "/dev/vfio/0", ContainerPath: "/dev/vfio/0", Permissions: "rw"},
+				{HostPath: "/dev/vfio/devices/vfio0", ContainerPath: "/dev/vfio/devices/vfio0", Permissions: "mrw"},
+				{HostPath: "/dev/vfio/vfio", ContainerPath: "/dev/vfio/vfio", Permissions: "rw"},
+			},
+		),
 	)
 	Describe("getting mounts", func() {
 		It("should always return empty array of mounts", func() {
@@ -94,6 +113,31 @@ var _ = Describe("vfioInfoProvider", func() {
 			vfioMount, exist := envs["mount"]
 			Expect(exist).To(BeTrue())
 			Expect(vfioMount).To(Equal("/dev/vfio/vfio"))
+		})
+	})
+	Describe("getting env val with cdev", func() {
+		It("should include cdev mount when vfio-dev symlink is present", func() {
+			pciAddr := "0000:02:00.0"
+			fs := &utils.FakeFilesystem{
+				Dirs: []string{
+					"sys/bus/pci/devices/0000:02:00.0",
+					"sys/kernel/iommu_groups/0",
+					"sys/devices/virtual/vfio/devices/vfio0",
+				},
+				Symlinks: map[string]string{
+					"sys/bus/pci/devices/0000:02:00.0/iommu_group": "../../../../kernel/iommu_groups/0",
+					"sys/bus/pci/devices/0000:02:00.0/vfio-dev":    "../../../../devices/virtual/vfio/devices/vfio0",
+				},
+			}
+			defer fs.Use()()
+
+			dip := infoprovider.NewVfioInfoProvider(pciAddr)
+			dip.GetDeviceSpecs()
+			envs := dip.GetEnvVal()
+			Expect(len(envs)).To(Equal(3))
+			Expect(envs["mount"]).To(Equal("/dev/vfio/vfio"))
+			Expect(envs["dev-mount"]).To(Equal("/dev/vfio/0"))
+			Expect(envs["cdev-mount"]).To(Equal("/dev/vfio/devices/vfio0"))
 		})
 	})
 })
