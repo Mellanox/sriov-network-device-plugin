@@ -22,6 +22,11 @@ import (
 	"github.com/k8snetworkplumbingwg/sriov-network-device-plugin/pkg/utils"
 )
 
+const (
+	rwPermissions  = "rw"
+	vfioDevicePath = "/dev/vfio/vfio"
+)
+
 /*
 vfioInfoProvider implements DeviceInfoProvider
 */
@@ -36,7 +41,7 @@ type vfioInfoProvider struct {
 func NewVfioInfoProvider(pciAddr string) types.DeviceInfoProvider {
 	return &vfioInfoProvider{
 		pciAddr:   pciAddr,
-		vfioMount: "/dev/vfio/vfio",
+		vfioMount: vfioDevicePath,
 	}
 }
 
@@ -52,7 +57,7 @@ func (rp *vfioInfoProvider) GetDeviceSpecs() []*pluginapi.DeviceSpec {
 	devSpecs = append(devSpecs, &pluginapi.DeviceSpec{
 		HostPath:      rp.vfioMount,
 		ContainerPath: rp.vfioMount,
-		Permissions:   "rw",
+		Permissions:   rwPermissions,
 	})
 
 	vfioDevHost, vfioDevContainer, err := utils.GetVFIODeviceFile(rp.pciAddr)
@@ -62,7 +67,7 @@ func (rp *vfioInfoProvider) GetDeviceSpecs() []*pluginapi.DeviceSpec {
 		devSpecs = append(devSpecs, &pluginapi.DeviceSpec{
 			HostPath:      vfioDevHost,
 			ContainerPath: vfioDevContainer,
-			Permissions:   "rw",
+			Permissions:   rwPermissions,
 		})
 		rp.vfioDevContainer = vfioDevContainer
 	}
@@ -84,7 +89,7 @@ func (rp *vfioInfoProvider) GetDeviceSpecs() []*pluginapi.DeviceSpec {
 
 func (rp *vfioInfoProvider) GetEnvVal() types.AdditionalInfo {
 	envs := make(map[string]string, 0)
-	envs["mount"] = "/dev/vfio/vfio"
+	envs["mount"] = vfioDevicePath
 	if rp.vfioDevContainer != "" {
 		envs["dev-mount"] = rp.vfioDevContainer
 	}

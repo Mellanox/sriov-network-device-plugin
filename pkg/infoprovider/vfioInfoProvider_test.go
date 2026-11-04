@@ -134,7 +134,7 @@ var _ = Describe("vfioInfoProvider", func() {
 			dip := infoprovider.NewVfioInfoProvider(pciAddr)
 			dip.GetDeviceSpecs()
 			envs := dip.GetEnvVal()
-			Expect(len(envs)).To(Equal(3))
+			Expect(envs).To(HaveLen(3))
 			Expect(envs["mount"]).To(Equal("/dev/vfio/vfio"))
 			Expect(envs["dev-mount"]).To(Equal("/dev/vfio/0"))
 			Expect(envs["cdev-mount"]).To(Equal("/dev/vfio/devices/vfio0"))

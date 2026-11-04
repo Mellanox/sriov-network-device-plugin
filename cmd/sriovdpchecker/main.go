@@ -121,7 +121,7 @@ func main() {
 			}
 
 			// Close the test connection immediately after successful connection
-			conn.Close()
+			_ = conn.Close()
 		} else {
 			fmt.Printf("Could not find resourceName in resource configuration.\n")
 			os.Exit(1)
@@ -173,7 +173,7 @@ func selectorHasLocalPF(selector map[string]interface{}, netDir string) bool {
 		if !ok {
 			return true
 		}
-		baseName := strings.SplitN(pfName, "#", 2)[0]
+		baseName, _, _ := strings.Cut(pfName, "#")
 		for _, iface := range interfaces {
 			// Match the device plugin's case-insensitive PF selector.
 			if strings.EqualFold(iface.Name(), baseName) {

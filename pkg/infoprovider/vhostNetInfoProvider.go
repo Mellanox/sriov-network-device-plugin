@@ -26,13 +26,18 @@ import (
 	"github.com/k8snetworkplumbingwg/sriov-network-device-plugin/pkg/types"
 )
 
+const (
+	vhostNetDevicePath = "/dev/vhost-net"
+	tunDevicePath      = "/dev/net/tun"
+)
+
 var (
 	// HostNet variable for vhost-net device path
 	// used to check path for unit-tests
-	HostNet = "/dev/vhost-net"
+	HostNet = vhostNetDevicePath
 	// HostTun variable for tun device path
 	// used to check path for unit-tests
-	HostTun = "/dev/net/tun"
+	HostTun = tunDevicePath
 )
 
 /*
@@ -54,14 +59,11 @@ func VhostNetDeviceExist() bool {
 
 // GetVhostNetDeviceSpec returns an instance of DeviceSpec for vhost-net
 func getVhostNetDeviceSpec() []*pluginapi.DeviceSpec {
-	deviceSpec := make([]*pluginapi.DeviceSpec, 0)
-	deviceSpec = append(deviceSpec, &pluginapi.DeviceSpec{
-		HostPath:      "/dev/vhost-net",
-		ContainerPath: "/dev/vhost-net",
-		Permissions:   "rw",
-	})
-
-	return deviceSpec
+	return []*pluginapi.DeviceSpec{{
+		HostPath:      vhostNetDevicePath,
+		ContainerPath: vhostNetDevicePath,
+		Permissions:   rwPermissions,
+	}}
 }
 
 // TunDeviceExist returns true if /dev/net/tun exists
@@ -72,14 +74,11 @@ func tunDeviceExist() bool {
 
 // GetTunDeviceSpec returns an instance of DeviceSpec for Tun
 func getTunDeviceSpec() []*pluginapi.DeviceSpec {
-	deviceSpec := make([]*pluginapi.DeviceSpec, 0)
-	deviceSpec = append(deviceSpec, &pluginapi.DeviceSpec{
-		HostPath:      "/dev/net/tun",
-		ContainerPath: "/dev/net/tun",
-		Permissions:   "rw",
-	})
-
-	return deviceSpec
+	return []*pluginapi.DeviceSpec{{
+		HostPath:      tunDevicePath,
+		ContainerPath: tunDevicePath,
+		Permissions:   rwPermissions,
+	}}
 }
 
 // *****************************************************************
@@ -107,8 +106,8 @@ func (ip *vhostNetInfoProvider) GetDeviceSpecs() []*pluginapi.DeviceSpec {
 
 func (ip *vhostNetInfoProvider) GetEnvVal() types.AdditionalInfo {
 	envs := make(map[string]string, 0)
-	envs["net-mount"] = "/dev/vhost-net"
-	envs["tun-mount"] = "/dev/net/tun"
+	envs["net-mount"] = vhostNetDevicePath
+	envs["tun-mount"] = tunDevicePath
 
 	return envs
 }
