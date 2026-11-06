@@ -1,0 +1,19 @@
+# Patterns to ignore when building packages.
+# This supports shell glob matching, relative path matching, and
+# negation (prefixed with !). Only one pattern per line.
+# Patterns are matched only against files inside this chart directory.
+.DS_Store
+# Editor and backup files
+*.swp
+*.bak
+*.tmp
+*.orig
+*~
+.idea/
+.vscode/
+# helm package writes the archive into the working directory
+*.tgz
+# Do not ship the ignore file or the helm-docs template.
+# The rendered README.md is what belongs in the package.
+.helmignore
+README.md.gotmpl

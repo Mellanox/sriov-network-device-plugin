@@ -1,0 +1,36 @@
+# Service Account
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sriov-device-plugin
+  namespace: {{ .Values.namespace }}
+
+# inject pci config through configmap
+{{- if .Values.pciInfoInConfigMap }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  namespace: {{ .Values.namespace }}
+  name: pci-config
+data:
+  config.json: |-
+  {{- if .Values.pciConfig }}
+    {{- .Values.pciConfig | toJson | nindent 4 }}
+  {{- else }}
+    {{- .Files.Get "pci-config.json" | nindent 4 }}
+  {{- end }}
+{{- end }}
+
+# image pull secret
+{{- if and .Values.dockerConfigSecret .Values.dockerConfigSecret.create }}
+---
+apiVersion: v1
+type: kubernetes.io/dockerconfigjson
+kind: Secret
+metadata:
+  namespace: {{ .Values.namespace }}
+  name: {{ required "imagePullSecretName is required when dockerConfigSecret.create is true" .Values.imagePullSecretName }}
+data:
+  .dockerconfigjson: {{ include "sriov-device-plugin.dockerconfigjson" .Values.dockerConfigSecret | b64enc }}
+{{- end }}

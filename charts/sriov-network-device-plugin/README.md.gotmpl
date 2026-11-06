@@ -1,0 +1,90 @@
+{{ template "chart.header" . }}
+-----------------------
+
+{{ template "chart.badgesSection" . }}
+
+{{ template "chart.homepageLine" . }}
+
+{{ template "chart.maintainersSection" . }}
+
+{{ template "chart.sourcesSection" . }}
+
+The SR-IOV network device plugin is Kubernetes device plugin for discovering and
+advertising SR-IOV virtual functions (VFs) available on a Kubernetes host.
+
+Some of the features of this plugin are:
+
+```text
+- Handles SR-IOV capable/not-capable devices (NICs and Accelerators alike)
+- Supports devices with both Kernel and userspace (UIO and VFIO) drivers
+- Allows resource grouping using "Selector"
+- User configurable resourceName
+- Detects Kubelet restarts and auto-re-register
+- Detects Link status (for Linux network devices) and updates associated VFs health accordingly
+- Extensible to support new device types with minimal effort if not already supported
+- Works within virtual deployments of Kubernetes that do not have virtualized-iommu support (VFIO No-IOMMU support)
+```
+
+For more information see: https://github.com/Mellanox/sriov-network-device-plugin/tree/nais
+
+Installation
+-----------------------
+
+Clone the `nais` branch of this repository and edit `charts/sriov-network-device-plugin/values.yaml` per
+deployment requirements, then install the chart. You must supply the image registry,
+repository and tag for an image you have built (see [BUILD.md](https://github.com/Mellanox/sriov-network-device-plugin/blob/nais/BUILD.md)).
+
+```text
+git clone -b nais https://github.com/Mellanox/sriov-network-device-plugin.git
+cd sriov-network-device-plugin/charts/sriov-network-device-plugin
+# modify values.yaml per deployment requirements
+helm install sriov-device-plugin . -f values.yaml
+```
+
+Upgrading
+-----------------------
+
+To move the chart to a particular version follow steps in installation
+section above and instead of running 'helm install' run 'helm upgrade'.
+
+```text
+helm upgrade sriov-device-plugin . -f values.yaml
+```
+
+To update a value for a chart that is already installed, update values.yaml
+with required changes and then run
+
+```text
+helm upgrade sriov-device-plugin . -f values.yaml
+```
+
+PCI Device Configuration
+-----------------------
+
+The chart supports two methods for providing PCI device configuration:
+
+### Method 1: Inline Configuration (Recommended)
+
+Set `pciInfoInConfigMap: true` and define the `pciConfig` parameter directly in your values file:
+
+```yaml
+pciInfoInConfigMap: true
+pciConfig:
+  resourceList:
+    - resourceName: "ib_pf"
+      resourcePrefix: "nvidia.com"
+      selectors:
+        vendors: ["15b3"]
+        devices: ["1021"]
+        drivers: ["vfio-pci"]
+```
+
+This method is recommended for most deployments as it keeps all configuration in a single values file.
+
+### Method 2: Host Path Configuration
+
+Set `pciInfoInConfigMap: false` (default) and the plugin will read configuration from `/etc/pcidp/config.json` on the host.
+
+-------
+
+{{ template "chart.valuesSectionHtml" . }}

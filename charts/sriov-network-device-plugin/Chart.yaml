@@ -1,0 +1,16 @@
+apiVersion: v2
+name: sriov-device-plugin
+description: A Helm chart to deploy SR-IOV network device plugin for kubernetes
+type: application
+version: 1.0.9
+keywords:
+  - Virtual Functions
+  - VF
+  - Device Plugin
+home: https://github.com/Mellanox/sriov-network-device-plugin/tree/nais
+maintainers:
+  - name: NVIDIA
+    url: https://github.com/Mellanox/sriov-network-device-plugin/tree/nais
+sources:
+  - https://github.com/Mellanox/sriov-network-device-plugin/tree/nais
+appVersion: "2026-04.commitID"

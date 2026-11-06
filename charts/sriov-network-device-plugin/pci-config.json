@@ -1,0 +1,37 @@
+{
+    "resourceList": [
+      {
+        "resourceName": "bf2",
+        "resourcePrefix": "nvidia.com",
+        "selectors": {
+          "vendors": [
+            "15b3"
+          ],
+          "devices": [
+            "101e"
+          ],
+          "pfNames": [
+            "enp197s0f0#1-31"
+          ]
+        }
+      },
+      {
+        "resourceName": "bf2_vfio",
+        "resourcePrefix": "nvidia.com",
+        "selectors": {
+          "vendors": [
+            "15b3"
+          ],
+          "devices": [
+            "101e"
+          ],
+          "drivers": [
+            "vfio-pci"
+          ],
+          "pfNames": [
+            "enp197s0f0#32-47"
+          ]
+        }
+      }
+    ]
+  }

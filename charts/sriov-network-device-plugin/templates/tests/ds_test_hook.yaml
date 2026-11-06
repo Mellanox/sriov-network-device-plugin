@@ -1,0 +1,186 @@
+{{- if and .Values.testHook .Values.testHook.enable }}
+# all of the resources in this file will be deleted once the test hook completes(except incase of failure)
+# create a service account that has permissions to read information about the daemonset
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Release.Name }}-rollout-verify-sa
+  namespace: {{ .Values.namespace }}
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-weight": "1"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-rollout-verify-role
+  namespace: {{ .Values.namespace }}
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-weight": "2"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+rules:
+  - apiGroups: ["apps"]
+    resources: ["daemonsets"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-rollout-verify-rb
+  namespace: {{ .Values.namespace }}
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-weight": "3"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-rollout-verify-sa
+    namespace:  {{ .Values.namespace }}
+roleRef:
+  kind: Role
+  name: {{ .Release.Name }}-rollout-verify-role
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-rollout-verify-cm
+  namespace: {{ .Values.namespace }}
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-weight": "4"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+data:
+  main.py: |
+    from kubernetes import client, config
+    import argparse
+    import sys
+    import time
+
+    def check_daemonset_rollout(daemonset_name, threshold, namespace="default"):
+        try:
+            config.load_incluster_config()
+            api_instance = client.AppsV1Api()
+            namespace=namespace.strip()
+
+            # Get the DaemonSet in the specified namespace
+            daemonset = api_instance.read_namespaced_daemon_set(daemonset_name, namespace)
+
+            # Get the desired number of pods
+            desired_pods = daemonset.status.desired_number_scheduled
+
+            # Calculate the desired threshold count
+            desired_threshold_count = int(desired_pods * (threshold / 100))
+
+            # Get the number of updated pods
+            updated_pods = daemonset.status.updated_number_scheduled or 0
+
+            # Get the number of ready pods
+            ready_pods = daemonset.status.number_ready or 0
+
+            print(f"DaemonSet: {daemonset_name}")
+            print(f"Desired Pods: {desired_pods}")
+            print(f"Current Pods: {desired_pods}")  # DaemonSet doesn't have a current count
+            print(f"Updated Pods: {updated_pods}")
+            print(f"Ready Pods: {ready_pods}")
+            print(f"{threshold}% of Desired Pods: {desired_threshold_count}")
+
+            # Check if the threshold is met
+            if updated_pods >= desired_threshold_count and ready_pods >= desired_threshold_count:
+                print(f"Rollout for {daemonset_name} is complete. {threshold}% of desired pods are up-to-date and ready.")
+            else:
+                print(f"Rollout for {daemonset_name} is not complete. Wait for the DaemonSet to update.")
+                return False
+            print("------------------------------------------")
+        except Exception as e:
+            print(f"Error checking DaemonSet {daemonset_name}: {str(e)}")
+            return False
+        return True
+
+    def main():
+        parser = argparse.ArgumentParser(description="Check DaemonSet rollout status")
+        parser.add_argument("-d", "--daemonset_names", type=str, help="Name of the DaemonSet")
+        parser.add_argument("-t", "--threshold", type=float, help="Threshold percentage (e.g., 80%)")
+        parser.add_argument("-n", "--namespace", type=str, nargs="?", default="default", help="Kubernetes namespace (default: 'default')")
+        parser.add_argument("-c", "--retry_count", type=int, default=10, help="Duration to run through the ds check")
+        args = parser.parse_args()
+        daemonset_names = args.daemonset_names.split(',')
+
+        retry_count = args.retry_count
+        count = 0
+        while count < retry_count:
+          count += 1
+          print(f"Attempt: {count}")
+          daemonsets_below_threshold = []
+          for daemonset_name in daemonset_names:
+              status = check_daemonset_rollout(daemonset_name.strip(), args.threshold, args.namespace)
+              if not status:
+                daemonsets_below_threshold.append(daemonset_name.strip())
+          # Check if any DaemonSets are below the  deployment threshold
+          if daemonsets_below_threshold:
+              print(f"OVERALL TEST FAILED!!! DaemonSets below {args.threshold}% deployment threshold: {', '.join(daemonsets_below_threshold)}")
+          else:
+              print(f"OVERALL TEST SUCCESS. All DaemonSets meet the {args.threshold}% deployment threshold.")
+              sys.exit(0)
+          print("Retrying in 10 seconds...")
+          time.sleep(10)
+        sys.exit(1)
+
+    if __name__ == "__main__":
+        main()
+
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-rollout-verify
+  namespace: {{ .Values.namespace }}
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-weight": "5"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+  labels:
+    app: {{ .Release.Name }}-rollout-verify
+spec:
+  template:
+    metadata:
+      name: {{ .Release.Name }}-rollout-verify
+      labels:
+        app: {{ .Release.Name }}-rollout-verify
+    spec:
+      hostNetwork: true
+      {{- with .Values.imagePullSecretName }}
+      imagePullSecrets:
+        - name: {{ . }}
+      {{- end }}
+      serviceAccountName: {{ .Release.Name }}-rollout-verify-sa
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: node-role.kubernetes.io/control-plane
+                operator: Exists
+      containers:
+        - name: kubectl
+          image: python-with-k8s-client-image:latest
+          command: [
+            "python", 
+            "/rollout-verify/main.py", 
+            "-d sriov-device-plugin", 
+            "-t {{ .Values.testHook.dsExpectedThreshold | default 80 }}", 
+            "-n {{ .Values.namespace }}", 
+            "-c {{ .Values.testHook.retryCount | default 10 }}"]
+          volumeMounts:
+          - mountPath: /rollout-verify
+            name: rollout-verify
+      volumes:
+      - name: rollout-verify
+        configMap:
+          name:  {{ .Release.Name }}-rollout-verify-cm
+          defaultMode: 0777
+      restartPolicy: Never
+{{- end }}

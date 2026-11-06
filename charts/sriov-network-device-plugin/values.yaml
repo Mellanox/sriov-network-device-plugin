@@ -1,0 +1,51 @@
+# Default values for sriov-device-plugin.
+
+# -- namespace where all the device plugin's resources must be deployed
+namespace: kube-system
+# -- registry/project prepended to image.repository when it does not include a registry host
+imageRepositoryPrefix: ""
+# -- whether to use image digest
+useImageDigest: false
+# -- name of the secret used to pull container images
+imagePullSecretName: ""
+dockerConfigSecret:
+  # -- name of the container registry hosting the images
+  registry: ""
+  # -- base64 encoded username:password credentials to pull all the device plugin pod's container images
+  # @default -- ""
+  auth: ""
+  # -- creates a k8s dockerconfigjson secret using the registry and auth information
+  create: false
+# -- specifies whether the config per the device plugin is captured in the configmap or
+# the config is provided through a host-path volume
+pciInfoInConfigMap: false
+# -- inline PCI device configuration (only used when pciInfoInConfigMap is true). If not specified, falls back to pci-config.json file
+# @default -- {}
+pciConfig: {}
+# -- sriov-device-plugin container image
+image:
+  repository: sriov-dp
+  tag: ""
+  sha256: ""
+# -- affinity as a string rendered with tpl; when set, takes precedence over affinity
+affinityTemplate: ""
+# -- set the affinity to select the nodes on which to run the device plugin pods on
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/os
+              operator: In
+              values:
+                - linux
+# -- whether to disable the liveness probe
+disableLivenessProbe: false
+# -- test hook that verifies the DaemonSet rollout
+testHook:
+  # -- deploy the rollout-verify test hook resources
+  enable: false
+  # -- percentage of desired pods that must be up-to-date and ready
+  dsExpectedThreshold: 80
+  # -- number of checks, 10 seconds apart, before the test fails
+  retryCount: 10
