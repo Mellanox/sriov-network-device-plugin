@@ -1,3 +1,7 @@
+{{- /*
+SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0
+*/ -}}
 {{ template "chart.header" . }}
 -----------------------
 
@@ -84,6 +88,38 @@ This method is recommended for most deployments as it keeps all configuration in
 ### Method 2: Host Path Configuration
 
 Set `pciInfoInConfigMap: false` (default) and the plugin will read configuration from `/etc/pcidp/config.json` on the host.
+
+Rollout Test Hook
+-----------------------
+
+With `testHook.enable: true`, the chart adds a `helm test` Job that checks the
+`sriov-device-plugin` DaemonSet rollout. The test passes once at least
+`testHook.dsExpectedThreshold` percent of the desired pods are up to date and
+ready, and fails after `testHook.retryCount` checks, 10 seconds apart.
+
+The Job's image must provide Python and the kubernetes Python client.
+`images/Dockerfile.hook` builds one on the NVIDIA distroless Python image.
+Build it from the repository root and push it to your registry:
+
+```text
+docker build -f images/Dockerfile.hook -t <registry>/sriov-network-device-plugin-hooks:0.0.1 .
+docker push <registry>/sriov-network-device-plugin-hooks:0.0.1
+```
+
+Then enable the hook in your values file and run the test after installing or
+upgrading:
+
+```yaml
+testHook:
+  enable: true
+  image: <registry>/sriov-network-device-plugin-hooks:0.0.1
+```
+
+```text
+helm test sriov-device-plugin
+```
+
+The Job pulls its image with the same `imagePullSecretName` as the DaemonSet.
 
 -------
 

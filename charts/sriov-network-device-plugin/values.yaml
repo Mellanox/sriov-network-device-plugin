@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 # Default values for sriov-device-plugin.
 
 # -- namespace where all the device plugin's resources must be deployed
@@ -27,8 +30,6 @@ image:
   repository: sriov-dp
   tag: ""
   sha256: ""
-# -- affinity as a string rendered with tpl; when set, takes precedence over affinity
-affinityTemplate: ""
 # -- set the affinity to select the nodes on which to run the device plugin pods on
 affinity:
   nodeAffinity:
@@ -45,7 +46,12 @@ disableLivenessProbe: false
 testHook:
   # -- deploy the rollout-verify test hook resources
   enable: false
+  # -- image for the rollout-verify test Job; it must provide python and the
+  # kubernetes python client. Build one from images/Dockerfile.hook.
+  image: sriov-network-device-plugin-hooks:0.0.1
   # -- percentage of desired pods that must be up-to-date and ready
   dsExpectedThreshold: 80
   # -- number of checks, 10 seconds apart, before the test fails
   retryCount: 10
+  # -- affinity for the rollout-verify test Job pod
+  affinity: {}

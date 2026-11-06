@@ -10,7 +10,7 @@
 
 | Name | Email | Url |
 | ---- | ------ | --- |
-| NVIDIA |  | <https://github.com/Mellanox/sriov-network-device-plugin/tree/nais> |
+| NVIDIA SDN Team |  | <https://github.com/Mellanox/sriov-network-device-plugin/tree/nais> |
 
 ## Source Code
 
@@ -92,6 +92,38 @@ This method is recommended for most deployments as it keeps all configuration in
 
 Set `pciInfoInConfigMap: false` (default) and the plugin will read configuration from `/etc/pcidp/config.json` on the host.
 
+Rollout Test Hook
+-----------------------
+
+With `testHook.enable: true`, the chart adds a `helm test` Job that checks the
+`sriov-device-plugin` DaemonSet rollout. The test passes once at least
+`testHook.dsExpectedThreshold` percent of the desired pods are up to date and
+ready, and fails after `testHook.retryCount` checks, 10 seconds apart.
+
+The Job's image must provide Python and the kubernetes Python client.
+`images/Dockerfile.hook` builds one on the NVIDIA distroless Python image.
+Build it from the repository root and push it to your registry:
+
+```text
+docker build -f images/Dockerfile.hook -t <registry>/sriov-network-device-plugin-hooks:0.0.1 .
+docker push <registry>/sriov-network-device-plugin-hooks:0.0.1
+```
+
+Then enable the hook in your values file and run the test after installing or
+upgrading:
+
+```yaml
+testHook:
+  enable: true
+  image: <registry>/sriov-network-device-plugin-hooks:0.0.1
+```
+
+```text
+helm test sriov-device-plugin
+```
+
+The Job pulls its image with the same `imagePullSecretName` as the DaemonSet.
+
 -------
 
 ## Values
@@ -130,15 +162,6 @@ Set `pciInfoInConfigMap: false` (default) and the plugin will read configuration
 </pre>
 </td>
 			<td>set the affinity to select the nodes on which to run the device plugin pods on</td>
-		</tr>
-		<tr>
-			<td>affinityTemplate</td>
-			<td>string</td>
-			<td><pre lang="json">
-""
-</pre>
-</td>
-			<td>affinity as a string rendered with tpl; when set, takes precedence over affinity</td>
 		</tr>
 		<tr>
 			<td>disableLivenessProbe</td>
@@ -239,13 +262,24 @@ false
 			<td>object</td>
 			<td><pre lang="json">
 {
+  "affinity": {},
   "dsExpectedThreshold": 80,
   "enable": false,
+  "image": "sriov-network-device-plugin-hooks:0.0.1",
   "retryCount": 10
 }
 </pre>
 </td>
 			<td>test hook that verifies the DaemonSet rollout</td>
+		</tr>
+		<tr>
+			<td>testHook.affinity</td>
+			<td>object</td>
+			<td><pre lang="json">
+{}
+</pre>
+</td>
+			<td>affinity for the rollout-verify test Job pod</td>
 		</tr>
 		<tr>
 			<td>testHook.dsExpectedThreshold</td>
@@ -264,6 +298,15 @@ false
 </pre>
 </td>
 			<td>deploy the rollout-verify test hook resources</td>
+		</tr>
+		<tr>
+			<td>testHook.image</td>
+			<td>string</td>
+			<td><pre lang="json">
+"sriov-network-device-plugin-hooks:0.0.1"
+</pre>
+</td>
+			<td>image for the rollout-verify test Job; it must provide python and the kubernetes python client. Build one from images/Dockerfile.hook.</td>
 		</tr>
 		<tr>
 			<td>testHook.retryCount</td>

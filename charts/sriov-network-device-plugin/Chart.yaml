@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 apiVersion: v2
 name: sriov-device-plugin
 description: A Helm chart to deploy SR-IOV network device plugin for kubernetes
@@ -9,7 +12,7 @@ keywords:
   - Device Plugin
 home: https://github.com/Mellanox/sriov-network-device-plugin/tree/nais
 maintainers:
-  - name: NVIDIA
+  - name: NVIDIA SDN Team
     url: https://github.com/Mellanox/sriov-network-device-plugin/tree/nais
 sources:
   - https://github.com/Mellanox/sriov-network-device-plugin/tree/nais

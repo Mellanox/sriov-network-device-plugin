@@ -1,0 +1,15 @@
+# Image for the Helm chart's rollout-verify test hook: Python and the
+# kubernetes client. The chart mounts the script and sets the command, so this
+# image sets no ENTRYPOINT or CMD.
+#
+# Build from the repository root:
+#   docker build -f images/Dockerfile.hook -t sriov-network-device-plugin-hooks:0.0.1 .
+
+# The packages are copied into the distroless image's site-packages, so both
+# stages must use the same Python minor version (3.14).
+FROM python:3.14-bookworm@sha256:ecac9e212daacda8a702eae372fceebc0ee36f5805abe087880367e8d061fa5b AS builder
+RUN pip install --no-cache-dir --root-user-action=ignore --target /deps kubernetes==37.0.1 \
+    && rm -rf /deps/bin
+
+FROM nvcr.io/nvidia/distroless/python:3.14-v4.1.8@sha256:5194663cc36f3f807f7ef7d569a9426623caa12ef79fac7c5d6a444c88aef478
+COPY --from=builder /deps /usr/local/lib/python3.14/site-packages

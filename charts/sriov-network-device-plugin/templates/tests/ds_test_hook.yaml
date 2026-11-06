@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 {{- if and .Values.testHook .Values.testHook.enable }}
 # all of the resources in this file will be deleted once the test hook completes(except incase of failure)
 # create a service account that has permissions to read information about the daemonset
@@ -103,7 +106,7 @@ data:
     def main():
         parser = argparse.ArgumentParser(description="Check DaemonSet rollout status")
         parser.add_argument("-d", "--daemonset_names", type=str, help="Name of the DaemonSet")
-        parser.add_argument("-t", "--threshold", type=float, help="Threshold percentage (e.g., 80%)")
+        parser.add_argument("-t", "--threshold", type=float, help="Threshold percentage (e.g., 80%%)")
         parser.add_argument("-n", "--namespace", type=str, nargs="?", default="default", help="Kubernetes namespace (default: 'default')")
         parser.add_argument("-c", "--retry_count", type=int, default=10, help="Duration to run through the ds check")
         args = parser.parse_args()
@@ -157,16 +160,13 @@ spec:
         - name: {{ . }}
       {{- end }}
       serviceAccountName: {{ .Release.Name }}-rollout-verify-sa
+      {{- with .Values.testHook.affinity }}
       affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - matchExpressions:
-              - key: node-role.kubernetes.io/control-plane
-                operator: Exists
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: kubectl
-          image: python-with-k8s-client-image:latest
+          image: {{ required "testHook.image is required when testHook.enable is true" .Values.testHook.image }}
           command: [
             "python", 
             "/rollout-verify/main.py", 
@@ -181,6 +181,6 @@ spec:
       - name: rollout-verify
         configMap:
           name:  {{ .Release.Name }}-rollout-verify-cm
-          defaultMode: 0777
+          defaultMode: 0644
       restartPolicy: Never
 {{- end }}

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
@@ -17,13 +20,9 @@ spec:
         tier: node
         app: sriovdp
     spec:
-    {{- if .Values.affinityTemplate }}
-      affinity: {{ tpl .Values.affinityTemplate . | nindent 8 }}
-    {{- else }}
-      {{- with .Values.affinity }}
+    {{- with .Values.affinity }}
       affinity:
         {{- toYaml . | nindent 8 }}
-      {{- end }}
     {{- end }}
     {{- with .Values.imagePullSecretName }}
       imagePullSecrets:
@@ -44,7 +43,7 @@ spec:
         - -log_dir
         - /var/log/sriovdp
         command:
-        - /sriovdp
+        - /usr/bin/sriovdp
         resources:
           requests:
             memory: 32Mi
@@ -52,7 +51,7 @@ spec:
         livenessProbe:
           exec:
             command:
-            - /sriovdpchecker
+            - /usr/bin/sriovdpchecker
           failureThreshold: 3
           initialDelaySeconds: 30
           periodSeconds: 30
@@ -64,7 +63,7 @@ spec:
           name: device-info
         - mountPath: /var/lib/kubelet/
           name: devicesock
-        - mountPath: /var/log
+        - mountPath: /var/log/sriovdp
           name: log
         - name: config-volume
           {{- if .Values.pciInfoInConfigMap }}
@@ -86,7 +85,8 @@ spec:
           path: /var/lib/kubelet/
         name: devicesock
       - hostPath:
-          path: /var/log
+          path: /var/log/sriovdp
+          type: DirectoryOrCreate
         name: log
       - name: config-volume
       {{- if .Values.pciInfoInConfigMap }}
