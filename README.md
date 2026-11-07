@@ -1,6 +1,11 @@
 
 # SR-IOV Network Device Plugin for Kubernetes
 
+> **Note:** This is the `nais` branch, NVIDIA's read-only snapshot of the
+> upstream [SR-IOV Network Device Plugin](https://github.com/k8snetworkplumbingwg/sriov-network-device-plugin).
+> See [CHANGELOG.md](CHANGELOG.md) for what differs from upstream and
+> [CONTRIBUTING.md](CONTRIBUTING.md) for how to report a problem.
+
 [![Travis CI](https://travis-ci.org/k8snetworkplumbingwg/sriov-network-device-plugin.svg?branch=master)](https://travis-ci.org/k8snetworkplumbingwg/sriov-network-device-plugin/builds) [![Go Report Card](https://goreportcard.com/badge/github.com/k8snetworkplumbingwg/sriov-network-device-plugin)](https://goreportcard.com/report/github.com/k8snetworkplumbingwg/sriov-network-device-plugin) [![Weekly minutes](https://img.shields.io/badge/Weekly%20Meeting%20Minutes-Mon%203pm%20GMT-blue.svg?style=plastic)](https://docs.google.com/document/d/1sJQMHbxZdeYJPgAWK1aSt6yzZ4K_8es7woVIrwinVwI)
 [![Coverage Status](https://coveralls.io/repos/github/k8snetworkplumbingwg/sriov-network-device-plugin/badge.svg?branch=master)](https://coveralls.io/github/k8snetworkplumbingwg/sriov-network-device-plugin?branch=master)
 
@@ -734,4 +739,4 @@ To enable Container Device Interface (CDI) deployment please the see [CDI](deplo
 
 ## Issues and Contributing
 
-We welcome your feedback and contributions to this project. Please see the [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
+This branch accepts issues but not pull requests. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report a problem and where to send changes.

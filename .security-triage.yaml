@@ -1,0 +1,23 @@
+# .security-triage.yaml
+version: "1.0"
+project: "sriov-network-device-plugin"
+last_updated: "2026-11-05T00:00:00Z"
+
+repository_exposure_classification:
+  visibility: "Public"
+  basis: "read-only snapshot published on the nais branch of https://github.com/Mellanox/sriov-network-device-plugin"
+  confirmed_by: "branch owner (NVIDIA SDN team)"
+  date: "2026-11-05"
+
+service_exposure_classification:
+  tier: "Public-Sensitive"
+  confidence: "high"
+  basis: "privileged Kubernetes node DaemonSet with host access; allocates PCI/VFIO/UIO network devices into workloads; distributed as source"
+  confirmed_by: "branch owner (NVIDIA SDN team)"
+  date: "2026-11-05"
+
+false_positives: []
+
+accepted_risks: []
+
+suppressed_cves: []
