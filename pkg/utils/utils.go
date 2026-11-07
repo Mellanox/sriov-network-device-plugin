@@ -364,6 +364,60 @@ func GetVFIODeviceFile(dev string) (devFileHost, devFileContainer string, err er
 	return devFileHost, devFileContainer, err
 }
 
+// GetVFIOGroupPeers returns the IOMMU group of the PCI device dev and the
+// other devices in that group that are bound to a VFIO driver. Whoever opens
+// the group's /dev/vfio/<group> node can open any of those devices. It returns
+// no group and no peers if dev has no IOMMU group.
+func GetVFIOGroupPeers(dev string) (group string, peers []string, err error) {
+	groupDir, err := filepath.EvalSymlinks(filepath.Join(sysBusPci, dev, "iommu_group"))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", nil, nil
+		}
+		return "", nil, fmt.Errorf("GetVFIOGroupPeers(): error reading iommu_group of device %s: %v", dev, err)
+	}
+	group = filepath.Base(groupDir)
+
+	entries, err := os.ReadDir(filepath.Join(groupDir, "devices"))
+	if err != nil {
+		return group, nil, fmt.Errorf("GetVFIOGroupPeers(): error reading devices of iommu group %s: %v", group, err)
+	}
+	for _, e := range entries {
+		if e.Name() == dev {
+			continue
+		}
+		driver, err := os.Readlink(filepath.Join(groupDir, "devices", e.Name(), "driver"))
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue // not bound to a driver
+			}
+			return group, nil, fmt.Errorf("GetVFIOGroupPeers(): error reading driver of device %s: %v", e.Name(), err)
+		}
+		// vfio-pci and the vfio-pci variant drivers, such as mlx5_vfio_pci
+		if strings.Contains(filepath.Base(driver), "vfio") {
+			peers = append(peers, e.Name())
+		}
+	}
+	return group, peers, nil
+}
+
+// CheckVFIOGroupIsolation returns an error if another device in the IOMMU
+// group of dev is bound to a VFIO driver, or if the group cannot be read. It
+// reads sysfs on every call, so it reflects driver rebinds made after the
+// device was discovered. The driver of dev itself is not checked, because it
+// does not decide whether dev is given the group's /dev/vfio/<group> node. A
+// device with no IOMMU group passes.
+func CheckVFIOGroupIsolation(dev string) error {
+	group, peers, err := GetVFIOGroupPeers(dev)
+	if err != nil {
+		return fmt.Errorf("unable to check the IOMMU group of device %s: %v", dev, err)
+	}
+	if len(peers) > 0 {
+		return fmt.Errorf("IOMMU group %s of device %s also has %v bound to a VFIO driver", group, dev, peers)
+	}
+	return nil
+}
+
 // GetVFIOCdevFile returns the VFIO cdev path (e.g. /dev/vfio/devices/vfio5) for a vfio-pci bound PCI device.
 func GetVFIOCdevFile(dev string) (devFileHost, devFileContainer string, err error) {
 	devPath := filepath.Join(sysBusPci, dev)

@@ -250,6 +250,65 @@ var _ = Describe("Server", func() {
 		})
 	})
 
+	DescribeTable("allocating a device whose IOMMU group may have a VFIO-bound peer",
+		func(hasVfioProvider bool, driver, peerDriver string, shouldFail bool) {
+			const addr = "0000:01:10.0"
+			fs := &utils.FakeFilesystem{
+				Dirs: []string{
+					"sys/bus/pci/devices/" + addr, "sys/bus/pci/devices/0000:01:10.1",
+					"sys/kernel/iommu_groups/1/devices",
+				},
+				Symlinks: map[string]string{
+					"sys/bus/pci/devices/" + addr + "/iommu_group":   "../../../../kernel/iommu_groups/1",
+					"sys/kernel/iommu_groups/1/devices/" + addr:      "../../../../bus/pci/devices/" + addr,
+					"sys/kernel/iommu_groups/1/devices/0000:01:10.1": "../../../../bus/pci/devices/0000:01:10.1",
+					"sys/bus/pci/devices/0000:01:10.1/iommu_group":   "../../../../kernel/iommu_groups/1",
+					"sys/bus/pci/devices/0000:01:10.1/driver":        "../../../../bus/pci/drivers/" + peerDriver,
+				},
+			}
+			if driver != "" {
+				fs.Symlinks["sys/bus/pci/devices/"+addr+"/driver"] = "../../../../bus/pci/drivers/" + driver
+			}
+			defer fs.Use()()
+
+			envs := map[string]types.AdditionalInfo{"generic": {"deviceID": addr}}
+			if hasVfioProvider {
+				envs["vfio"] = types.AdditionalInfo{"mount": "/dev/vfio/vfio"}
+			}
+			pciDev := &mocks.PciDevice{}
+			pciDev.On("GetPciAddr").Return(addr).
+				On("GetEnvVal").Return(envs)
+			rp := &poolWithDevices{
+				ResourcePool: &mocks.ResourcePool{},
+				devices:      map[string]types.HostDevice{addr: pciDev},
+			}
+			rp.ResourcePool.(*mocks.ResourcePool).
+				On("GetResourceName").Return("fake.com").
+				On("GetDeviceSpecs", []string{addr}).Return([]*pluginapi.DeviceSpec{}).
+				On("GetEnvs", "fake.com", []string{addr}).Return(map[string]string{}, nil).
+				On("GetMounts", []string{addr}).Return([]*pluginapi.Mount{}).
+				On("StoreDeviceInfoFile", "fake.com", []string{addr}).Return(nil)
+
+			rs := NewResourceServer("fake.com", "fake", true, false, rp).(*resourceServer)
+			resp, err := rs.Allocate(context.TODO(), &pluginapi.AllocateRequest{
+				ContainerRequests: []*pluginapi.ContainerAllocateRequest{{DevicesIDs: []string{addr}}},
+			})
+
+			if shouldFail {
+				Expect(err).To(HaveOccurred())
+				Expect(resp).To(BeNil())
+			} else {
+				Expect(err).NotTo(HaveOccurred())
+				Expect(resp.GetContainerResponses()).To(HaveLen(1))
+			}
+		},
+		Entry("vfio-pci device, peer bound to vfio-pci", true, "vfio-pci", "vfio-pci", true),
+		Entry("vfio-pci device, peer bound to a host driver", true, "vfio-pci", "mlx5_core", false),
+		Entry("device rebound to a vfio-pci variant driver, peer bound to vfio-pci", true, "mlx5_vfio_pci", "vfio-pci", true),
+		Entry("device no longer bound to a driver, peer bound to vfio-pci", true, "", "vfio-pci", true),
+		Entry("device without the vfio info provider, peer bound to vfio-pci", false, "mlx5_core", "vfio-pci", false),
+	)
+
 	DescribeTable("allocating",
 		func(req *pluginapi.AllocateRequest, expectedRespLength int, shouldFail bool) {
 			rp := mocks.ResourcePool{}
@@ -518,3 +577,12 @@ var _ = Describe("Server", func() {
 		})
 	})
 })
+
+// poolWithDevices is a ResourcePool that also exposes its HostDevice pool, as
+// ResourcePoolImpl does.
+type poolWithDevices struct {
+	types.ResourcePool
+	devices map[string]types.HostDevice
+}
+
+func (p *poolWithDevices) GetDevicePool() map[string]types.HostDevice { return p.devices }

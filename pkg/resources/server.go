@@ -31,6 +31,7 @@ import (
 
 	cdiPkg "github.com/k8snetworkplumbingwg/sriov-network-device-plugin/pkg/cdi"
 	"github.com/k8snetworkplumbingwg/sriov-network-device-plugin/pkg/types"
+	"github.com/k8snetworkplumbingwg/sriov-network-device-plugin/pkg/utils"
 )
 
 type resourceServer struct {
@@ -130,6 +131,11 @@ func (rs *resourceServer) Allocate(ctx context.Context, rqt *pluginapi.AllocateR
 	for _, container := range rqt.ContainerRequests {
 		containerResp := new(pluginapi.ContainerAllocateResponse)
 
+		if err := rs.checkVFIOGroupIsolation(container.DevicesIDs); err != nil {
+			glog.Errorf("refusing to allocate device IDs %v: %v", container.DevicesIDs, err)
+			return nil, err
+		}
+
 		envs, err := rs.getEnvs(container.DevicesIDs)
 		if err != nil {
 			glog.Errorf("failed to get environment variables for device IDs %v: %v", container.DevicesIDs, err)
@@ -158,6 +164,42 @@ func (rs *resourceServer) Allocate(ctx context.Context, rqt *pluginapi.AllocateR
 	}
 	glog.Infof("AllocateResponse send: %+v", redactEnvs(resp))
 	return resp, nil
+}
+
+// checkVFIOGroupIsolation re-checks, at allocation time, that no requested
+// device that is given its IOMMU group's /dev/vfio/<group> node shares that
+// group with another VFIO-bound device. The check done at discovery can go
+// stale if a device in the group is rebound to vfio-pci afterwards, and
+// /dev/vfio/<group> gives access to every device in the group.
+func (rs *resourceServer) checkVFIOGroupIsolation(deviceIDs []string) error {
+	pooler, ok := rs.resourcePool.(interface {
+		GetDevicePool() map[string]types.HostDevice
+	})
+	if !ok {
+		return nil
+	}
+	devicePool := pooler.GetDevicePool()
+	for _, id := range deviceIDs {
+		pciDev, ok := devicePool[id].(types.PciDevice)
+		if !ok || !hasVfioInfoProvider(pciDev) {
+			continue
+		}
+		if err := utils.CheckVFIOGroupIsolation(pciDev.GetPciAddr()); err != nil {
+			return fmt.Errorf("device %s cannot be allocated: %v", id, err)
+		}
+	}
+	return nil
+}
+
+// hasVfioInfoProvider reports whether dev has the vfio info provider, and so
+// is given its IOMMU group's /dev/vfio/<group> node. GetEnvVal has an entry
+// per info provider, keyed by provider name. The provider is chosen when the
+// device is discovered on vfio-pci and resolves the node from the iommu_group
+// link alone, so the device's current driver does not tell whether the node
+// is handed out.
+func hasVfioInfoProvider(dev types.HostDevice) bool {
+	_, ok := dev.GetEnvVal()["vfio"]
+	return ok
 }
 
 // redactEnvs returns a copy of resp for logging, with the value of every

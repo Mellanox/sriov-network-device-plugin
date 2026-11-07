@@ -158,6 +158,7 @@ func (rm *resourceManager) initServers() error {
 			if err != nil {
 				glog.Errorf("initServers(): error getting filtered devices for config %+v: %q", redactedConfig(rc), err)
 			}
+			partialFilteredDevices = excludeSharedVFIOGroupDevices(partialFilteredDevices)
 			partialFilteredDevices = rm.excludeAllocatedDevices(partialFilteredDevices, deviceAllocated)
 			glog.Infof("initServers(): selector index %d will register %d devices", index, len(partialFilteredDevices))
 			filteredDevices = append(filteredDevices, partialFilteredDevices...)
@@ -194,6 +195,34 @@ func (rm *resourceManager) excludeAllocatedDevices(filteredDevices []types.HostD
 		}
 	}
 	return filteredDevicesTemp
+}
+
+// excludeSharedVFIOGroupDevices drops the vfio-pci devices whose IOMMU group
+// has another device bound to a VFIO driver. A vfio-pci device is given its
+// group's /dev/vfio/<group> node, and whoever opens that node can open every
+// VFIO device in the group, so these devices cannot be given to different pods
+// safely.
+func excludeSharedVFIOGroupDevices(devices []types.HostDevice) []types.HostDevice {
+	kept := make([]types.HostDevice, 0, len(devices))
+	for _, dev := range devices {
+		pciDev, ok := dev.(types.PciDevice)
+		if !ok || dev.GetDriver() != "vfio-pci" {
+			kept = append(kept, dev)
+			continue
+		}
+		group, peers, err := utils.GetVFIOGroupPeers(pciDev.GetPciAddr())
+		if err != nil {
+			glog.Errorf("Cannot add device [%s]: unable to check its IOMMU group: %v", dev.GetDeviceID(), err)
+			continue
+		}
+		if len(peers) > 0 {
+			glog.Errorf("Cannot add device [%s]: IOMMU group %s also has %v bound to a VFIO driver",
+				dev.GetDeviceID(), group, peers)
+			continue
+		}
+		kept = append(kept, dev)
+	}
+	return kept
 }
 
 func (rm *resourceManager) startAllServers() error {

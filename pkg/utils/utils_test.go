@@ -21,6 +21,41 @@ func assertShouldFail(err error, shouldFail bool) {
 	}
 }
 
+// iommuGroupFs returns a fake sysfs with device 0000:01:10.0, bound to
+// vfio-pci, in IOMMU group 1 together with peers, a map of PCI address to
+// driver ("" for no driver).
+func iommuGroupFs(peers map[string]string) *FakeFilesystem {
+	fs := &FakeFilesystem{
+		Dirs: []string{"sys/bus/pci/devices/0000:01:10.0", "sys/kernel/iommu_groups/1/devices"},
+		Symlinks: map[string]string{
+			"sys/bus/pci/devices/0000:01:10.0/iommu_group":   "../../../../kernel/iommu_groups/1",
+			"sys/bus/pci/devices/0000:01:10.0/driver":        "../../../../bus/pci/drivers/vfio-pci",
+			"sys/kernel/iommu_groups/1/devices/0000:01:10.0": "../../../../bus/pci/devices/0000:01:10.0",
+		},
+	}
+	for addr, driver := range peers {
+		fs.Dirs = append(fs.Dirs, "sys/bus/pci/devices/"+addr)
+		fs.Symlinks["sys/bus/pci/devices/"+addr+"/iommu_group"] = "../../../../kernel/iommu_groups/1"
+		fs.Symlinks["sys/kernel/iommu_groups/1/devices/"+addr] = "../../../../bus/pci/devices/" + addr
+		if driver != "" {
+			fs.Symlinks["sys/bus/pci/devices/"+addr+"/driver"] = "../../../../bus/pci/drivers/" + driver
+		}
+	}
+	return fs
+}
+
+// withDeviceDriver binds device 0000:01:10.0 in fs to driver, or leaves it
+// with no driver if driver is "".
+func withDeviceDriver(fs *FakeFilesystem, driver string) *FakeFilesystem {
+	link := "sys/bus/pci/devices/0000:01:10.0/driver"
+	if driver == "" {
+		delete(fs.Symlinks, link)
+	} else {
+		fs.Symlinks[link] = "../../../../bus/pci/drivers/" + driver
+	}
+	return fs
+}
+
 var _ = Describe("In the utils package", func() {
 	DescribeTable("getting PF PCI address",
 		func(fs *FakeFilesystem, addr string, expected string, shouldFail bool) {
@@ -327,6 +362,72 @@ var _ = Describe("In the utils package", func() {
 			},
 			"0000:01:10.0", "/dev/vfio/1", false,
 		),
+	)
+
+	DescribeTable("getting VFIO group peers",
+		func(fs *FakeFilesystem, expectedGroup string, expectedPeers []string, shouldFail bool) {
+			defer fs.Use()()
+			group, peers, err := GetVFIOGroupPeers("0000:01:10.0")
+			Expect(group).To(Equal(expectedGroup))
+			if expectedPeers == nil {
+				Expect(peers).To(BeEmpty())
+			} else {
+				Expect(peers).To(Equal(expectedPeers))
+			}
+			assertShouldFail(err, shouldFail)
+		},
+		Entry("device has no iommu group",
+			&FakeFilesystem{Dirs: []string{"sys/bus/pci/devices/0000:01:10.0"}},
+			"", nil, false,
+		),
+		Entry("iommu group has no devices directory",
+			&FakeFilesystem{
+				Dirs:     []string{"sys/bus/pci/devices/0000:01:10.0", "sys/kernel/iommu_groups/1"},
+				Symlinks: map[string]string{"sys/bus/pci/devices/0000:01:10.0/iommu_group": "../../../../kernel/iommu_groups/1"},
+			},
+			"1", nil, true,
+		),
+		Entry("device is alone in its iommu group",
+			iommuGroupFs(nil), "1", nil, false,
+		),
+		Entry("peer is bound to vfio-pci",
+			iommuGroupFs(map[string]string{"0000:01:10.1": "vfio-pci"}), "1", []string{"0000:01:10.1"}, false,
+		),
+		Entry("peer is bound to a vfio-pci variant driver",
+			iommuGroupFs(map[string]string{"0000:01:10.1": "mlx5_vfio_pci"}), "1", []string{"0000:01:10.1"}, false,
+		),
+		Entry("peer is bound to a host driver",
+			iommuGroupFs(map[string]string{"0000:01:10.1": "mlx5_core"}), "1", nil, false,
+		),
+		Entry("peer is not bound to a driver",
+			iommuGroupFs(map[string]string{"0000:01:10.1": ""}), "1", nil, false,
+		),
+	)
+
+	DescribeTable("checking VFIO group isolation",
+		func(fs *FakeFilesystem, shouldFail bool) {
+			defer fs.Use()()
+			assertShouldFail(CheckVFIOGroupIsolation("0000:01:10.0"), shouldFail)
+		},
+		Entry("device is alone in its iommu group", iommuGroupFs(nil), false),
+		Entry("peer is bound to vfio-pci", iommuGroupFs(map[string]string{"0000:01:10.1": "vfio-pci"}), true),
+		Entry("peer is bound to a vfio-pci variant driver",
+			iommuGroupFs(map[string]string{"0000:01:10.1": "mlx5_vfio_pci"}), true),
+		Entry("peer is bound to a host driver", iommuGroupFs(map[string]string{"0000:01:10.1": "mlx5_core"}), false),
+		Entry("device is bound to a vfio-pci variant driver and peer to vfio-pci",
+			withDeviceDriver(iommuGroupFs(map[string]string{"0000:01:10.1": "vfio-pci"}), "mlx5_vfio_pci"), true),
+		Entry("device is not bound to a driver and peer is bound to vfio-pci",
+			withDeviceDriver(iommuGroupFs(map[string]string{"0000:01:10.1": "vfio-pci"}), ""), true),
+		Entry("device has no iommu group",
+			&FakeFilesystem{Dirs: []string{"sys/bus/pci/devices/0000:01:10.0"}}, false),
+		Entry("iommu group cannot be read",
+			&FakeFilesystem{
+				Dirs: []string{"sys/bus/pci/devices/0000:01:10.0", "sys/kernel/iommu_groups/1"},
+				Symlinks: map[string]string{
+					"sys/bus/pci/devices/0000:01:10.0/iommu_group": "../../../../kernel/iommu_groups/1",
+					"sys/bus/pci/devices/0000:01:10.0/driver":      "../../../../bus/pci/drivers/vfio-pci",
+				},
+			}, true),
 	)
 
 	DescribeTable("getting VFIO cdev device file",

@@ -449,6 +449,7 @@ var _ = Describe("Resource manager", func() {
 					mockedRf.On("GetResourcePool", rc, devs).Return(rp, nil).
 						On("GetResourceServer", rp).Return(mockedServer, nil)
 					dev.On("GetDeviceID").Return("0000:01:10.0")
+					dev.On("GetDriver").Return("mlx5_core")
 					dp.On("GetDevices", rc, 0).Return(devs)
 					rm := &resourceManager{
 						rFactory:   mockedRf,
@@ -470,6 +471,56 @@ var _ = Describe("Resource manager", func() {
 					It("should end up with one element in the list of servers", func() {
 						Expect(rm.resourceServers).To(HaveLen(1))
 					})
+				})
+			})
+			Describe("excluding devices that share a VFIO group", func() {
+				newDev := func(addr, driver string) *mocks.PciDevice {
+					dev := &mocks.PciDevice{}
+					dev.On("GetDriver").Return(driver)
+					dev.On("GetPciAddr").Return(addr)
+					dev.On("GetDeviceID").Return(addr)
+					return dev
+				}
+				It("should drop only the vfio-pci devices whose group has another VFIO device", func() {
+					sysfs := &utils.FakeFilesystem{
+						Dirs: []string{
+							"sys/bus/pci/devices/0000:01:00.0",
+							"sys/bus/pci/devices/0000:01:00.1",
+							"sys/bus/pci/devices/0000:02:00.0",
+							"sys/bus/pci/devices/0000:04:00.0",
+							"sys/kernel/iommu_groups/1/devices",
+							"sys/kernel/iommu_groups/2/devices",
+							"sys/kernel/iommu_groups/3",
+						},
+						Symlinks: map[string]string{
+							// group 1: two ports bound to vfio-pci
+							"sys/bus/pci/devices/0000:01:00.0/iommu_group":   "../../../../kernel/iommu_groups/1",
+							"sys/bus/pci/devices/0000:01:00.0/driver":        "../../../../bus/pci/drivers/vfio-pci",
+							"sys/bus/pci/devices/0000:01:00.1/iommu_group":   "../../../../kernel/iommu_groups/1",
+							"sys/bus/pci/devices/0000:01:00.1/driver":        "../../../../bus/pci/drivers/vfio-pci",
+							"sys/kernel/iommu_groups/1/devices/0000:01:00.0": "../../../../bus/pci/devices/0000:01:00.0",
+							"sys/kernel/iommu_groups/1/devices/0000:01:00.1": "../../../../bus/pci/devices/0000:01:00.1",
+							// group 2: one device
+							"sys/bus/pci/devices/0000:02:00.0/iommu_group":   "../../../../kernel/iommu_groups/2",
+							"sys/bus/pci/devices/0000:02:00.0/driver":        "../../../../bus/pci/drivers/vfio-pci",
+							"sys/kernel/iommu_groups/2/devices/0000:02:00.0": "../../../../bus/pci/devices/0000:02:00.0",
+							// group 3: its devices cannot be read
+							"sys/bus/pci/devices/0000:04:00.0/iommu_group": "../../../../kernel/iommu_groups/3",
+						},
+					}
+					defer sysfs.Use()()
+
+					shared0 := newDev("0000:01:00.0", "vfio-pci")
+					shared1 := newDev("0000:01:00.1", "vfio-pci")
+					alone := newDev("0000:02:00.0", "vfio-pci")
+					unreadable := newDev("0000:04:00.0", "vfio-pci")
+					hostDriver := newDev("0000:03:00.0", "mlx5_core")
+					notPci := &mocks.HostDevice{}
+
+					kept := excludeSharedVFIOGroupDevices([]types.HostDevice{
+						shared0, alone, shared1, unreadable, hostDriver, notPci,
+					})
+					Expect(kept).To(Equal([]types.HostDevice{alone, hostDriver, notPci}))
 				})
 			})
 		})
