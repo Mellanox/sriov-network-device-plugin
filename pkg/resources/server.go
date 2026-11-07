@@ -227,6 +227,12 @@ func redactEnvs(resp *pluginapi.AllocateResponse) *pluginapi.AllocateResponse {
 func (rs *resourceServer) ListAndWatch(empty *pluginapi.Empty, stream pluginapi.DevicePlugin_ListAndWatchServer) error {
 	methodID := fmt.Sprintf("ListAndWatch(%s)", rs.resourcePool.GetResourceName()) // for logging purpose
 	glog.Infof("%s invoked", methodID)
+	// Discard any stale terminate signal left over from a previous server instance.
+	select {
+	case <-rs.termSignal:
+	default:
+	}
+	done := stream.Context().Done()
 	// Send initial list of devices
 	devices := rs.resourcePool.GetDevices()
 	devs := make([]*pluginapi.Device, 0, len(devices))
@@ -249,6 +255,10 @@ func (rs *resourceServer) ListAndWatch(empty *pluginapi.Empty, stream pluginapi.
 	// listen for events: if updateSignal send new list of devices
 	for {
 		select {
+		case <-done:
+			// Stream closed
+			glog.Infof("%s: stream closed", methodID)
+			return nil
 		case <-rs.termSignal:
 			// Terminate signal received; return from mehtod call
 			glog.Infof("%s: terminate signal received", methodID)
@@ -365,7 +375,7 @@ func (rs *resourceServer) restart() error {
 	rs.grpcServer.Stop()
 	rs.grpcServer = nil
 	// Send terminate signal to ListAndWatch()
-	rs.termSignal <- true
+	rs.sendTermSignal()
 
 	rs.grpcServer = grpc.NewServer() // new instance of a grpc server
 	return rs.Start()
@@ -378,7 +388,7 @@ func (rs *resourceServer) Stop() error {
 		return nil
 	}
 	// Send terminate signal to ListAndWatch()
-	rs.termSignal <- true
+	rs.sendTermSignal()
 	if !rs.pluginWatch {
 		rs.stopWatcher <- true
 	}
@@ -387,6 +397,13 @@ func (rs *resourceServer) Stop() error {
 	rs.grpcServer = nil
 
 	return rs.cleanUp()
+}
+
+func (rs *resourceServer) sendTermSignal() {
+	select {
+	case rs.termSignal <- true:
+	default:
+	}
 }
 
 func (rs *resourceServer) Watch() {

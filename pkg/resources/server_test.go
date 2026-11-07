@@ -575,6 +575,66 @@ var _ = Describe("Server", func() {
 				rs.termSignal <- true
 			})
 		})
+		Context("when a terminate signal sent to an earlier server is pending", func() {
+			It("should ignore it and keep the stream open", func() {
+				rp := mocks.ResourcePool{}
+				rp.On("GetResourceName").Return("fake.com").
+					On("GetDevices").Return(map[string]*pluginapi.Device{"00:00.01": {ID: "00:00.01", Health: "Healthy"}})
+
+				rs := NewResourceServer("fake.com", "fake", true, false, &rp).(*resourceServer)
+				rs.termSignal <- true // not consumed by any ListAndWatch
+
+				lwSrv := &fakeListAndWatchServer{resourceServer: rs, updates: make(chan bool)}
+				done := make(chan error, 1)
+				go func() { done <- rs.ListAndWatch(&pluginapi.Empty{}, lwSrv) }()
+
+				Eventually(lwSrv.updates).WithTimeout(time.Second * 10).Should(Receive())
+				Consistently(done).WithTimeout(time.Second).ShouldNot(Receive())
+
+				rs.updateSignal <- true
+				Eventually(lwSrv.updates).WithTimeout(time.Second * 10).Should(Receive())
+
+				rs.termSignal <- true
+				Eventually(done).WithTimeout(time.Second * 10).Should(Receive(BeNil()))
+			})
+		})
+		Context("when the stream is closed", func() {
+			It("should return", func() {
+				rp := mocks.ResourcePool{}
+				rp.On("GetResourceName").Return("fake.com").
+					On("GetDevices").Return(map[string]*pluginapi.Device{"00:00.01": {ID: "00:00.01", Health: "Healthy"}})
+
+				rs := NewResourceServer("fake.com", "fake", true, false, &rp).(*resourceServer)
+
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				lwSrv := &fakeListAndWatchServer{resourceServer: rs, updates: make(chan bool), ctx: ctx}
+				done := make(chan error, 1)
+				go func() { done <- rs.ListAndWatch(&pluginapi.Empty{}, lwSrv) }()
+
+				Eventually(lwSrv.updates).WithTimeout(time.Second * 10).Should(Receive())
+				cancel()
+				Eventually(done).WithTimeout(time.Second * 10).Should(Receive(BeNil()))
+			})
+		})
+	})
+
+	Describe("stopping the resource server", func() {
+		Context("when a terminate signal is already pending", func() {
+			It("should not block", func() {
+				rp := mocks.ResourcePool{}
+				rp.On("GetResourceName").Return("fake.com").
+					On("CleanDeviceInfoFile", "fake.com").Return(nil)
+
+				rs := NewResourceServer("fake.com", "fake", true, false, &rp).(*resourceServer)
+				rs.sockPath = filepath.Join(GinkgoT().TempDir(), "fake.sock")
+				rs.termSignal <- true // not consumed by any ListAndWatch
+
+				stopped := make(chan error, 1)
+				go func() { stopped <- rs.Stop() }()
+				Eventually(stopped).WithTimeout(time.Second * 5).Should(Receive(BeNil()))
+			})
+		})
 	})
 })
 

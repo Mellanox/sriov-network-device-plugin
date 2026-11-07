@@ -158,6 +158,7 @@ type fakeListAndWatchServer struct {
 	sendCallToFail int // defines which Send() call should return error, set to 0 if none
 	sendCalls      int // Send() calls counter
 	updates        chan bool
+	ctx            context.Context // stream context, context.Background() if nil
 }
 
 // Records that update has been received and fails or not depending on the fake server configuration.
@@ -172,7 +173,10 @@ func (s *fakeListAndWatchServer) Send(resp *pluginapi.ListAndWatchResponse) erro
 
 // Mandatory to implement pluginapi.DevicePlugin_ListAndWatchServer
 func (s *fakeListAndWatchServer) Context() context.Context {
-	return nil
+	if s.ctx == nil {
+		return context.Background()
+	}
+	return s.ctx
 }
 
 func (s *fakeListAndWatchServer) RecvMsg(m interface{}) error {
