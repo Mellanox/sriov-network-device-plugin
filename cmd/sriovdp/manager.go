@@ -83,7 +83,6 @@ func (rm *resourceManager) readConfig() error {
 		return fmt.Errorf("error reading file %s, %v", rm.configFile, err)
 	}
 
-	glog.V(5).Infof("raw ResourceList: %s", rawBytes)
 	if err = json.Unmarshal(rawBytes, resources); err != nil {
 		return fmt.Errorf("error unmarshalling raw bytes %v please make sure the config is in json format", err)
 	}
@@ -105,8 +104,31 @@ func (rm *resourceManager) readConfig() error {
 				*conf.Selectors, conf.DeviceType, err)
 		}
 	}
-	glog.Infof("unmarshalled ResourceList: %+v", resources.ResourceList)
+	logged := make([]types.ResourceConfig, len(resources.ResourceList))
+	for i := range resources.ResourceList {
+		logged[i] = *redactedConfig(&resources.ResourceList[i])
+	}
+	glog.Infof("unmarshalled ResourceList: %+v", logged)
 	return nil
+}
+
+// redactedConfig returns a copy of rc for logging, with the values in
+// additionalInfo replaced. They are passed to workloads as environment
+// variables and can hold values meant only for the workload, and the log is
+// readable by others on the node.
+func redactedConfig(rc *types.ResourceConfig) *types.ResourceConfig {
+	redacted := *rc
+	if rc.AdditionalInfo != nil {
+		redacted.AdditionalInfo = make(map[string]types.AdditionalInfo, len(rc.AdditionalInfo))
+		for dev, info := range rc.AdditionalInfo {
+			keys := make(types.AdditionalInfo, len(info))
+			for k := range info {
+				keys[k] = "<redacted>"
+			}
+			redacted.AdditionalInfo[dev] = keys
+		}
+	}
+	return &redacted
 }
 
 func (rm *resourceManager) initServers() error {
@@ -134,7 +156,7 @@ func (rm *resourceManager) initServers() error {
 			devices := dp.GetDevices(rc, index)
 			partialFilteredDevices, err := dp.GetFilteredDevices(devices, rc, index)
 			if err != nil {
-				glog.Errorf("initServers(): error getting filtered devices for config %+v: %q", rc, err)
+				glog.Errorf("initServers(): error getting filtered devices for config %+v: %q", redactedConfig(rc), err)
 			}
 			partialFilteredDevices = rm.excludeAllocatedDevices(partialFilteredDevices, deviceAllocated)
 			glog.Infof("initServers(): selector index %d will register %d devices", index, len(partialFilteredDevices))
@@ -146,7 +168,7 @@ func (rm *resourceManager) initServers() error {
 		}
 		rPool, err := rm.rFactory.GetResourcePool(rc, filteredDevices)
 		if err != nil {
-			glog.Errorf("initServers(): error creating ResourcePool with config %+v: %q", rc, err)
+			glog.Errorf("initServers(): error creating ResourcePool with config %+v: %q", redactedConfig(rc), err)
 			return err
 		}
 		// Create ResourceServer with this ResourcePool

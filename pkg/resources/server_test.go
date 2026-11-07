@@ -3,6 +3,7 @@ package resources
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -270,6 +271,11 @@ var _ = Describe("Server", func() {
 			resp, err := rs.Allocate(context.TODO(), req)
 
 			Expect(resp.GetContainerResponses()).To(HaveLen(expectedRespLength))
+			// The response is redacted only in the log, never in what the workload gets.
+			for _, cr := range resp.GetContainerResponses() {
+				Expect(cr.Envs).To(HaveKeyWithValue("PCIDEVICE_FAKE_COM_FAKE_INFO",
+					"{\"00:00.01\":{\"netdevice\":{\"pci\":\"00:00.01\"}}}"))
+			}
 
 			if shouldFail {
 				Expect(err).To(HaveOccurred())
@@ -293,6 +299,24 @@ var _ = Describe("Server", func() {
 		),
 		Entry("empty AllocateRequest", &pluginapi.AllocateRequest{}, 0, false),
 	)
+	Describe("redacting an allocate response for logging", func() {
+		It("should replace env values in a copy and leave the response unchanged", func() {
+			info := `{"00:00.01":{"extra":{"token":"s3cr3t"}}}`
+			devices := []*pluginapi.DeviceSpec{{ContainerPath: "/dev/fake", HostPath: "/dev/fake", Permissions: "rw"}}
+			resp := &pluginapi.AllocateResponse{ContainerResponses: []*pluginapi.ContainerAllocateResponse{{
+				Envs:    map[string]string{"PCIDEVICE_FAKE_COM_FAKE_INFO": info},
+				Devices: devices,
+			}}}
+
+			redacted := redactEnvs(resp)
+
+			Expect(redacted.ContainerResponses).To(HaveLen(1))
+			Expect(redacted.ContainerResponses[0].Envs).To(Equal(map[string]string{"PCIDEVICE_FAKE_COM_FAKE_INFO": "<redacted>"}))
+			Expect(redacted.ContainerResponses[0].Devices).To(Equal(devices))
+			Expect(fmt.Sprintf("%+v", redacted)).NotTo(ContainSubstring("s3cr3t"))
+			Expect(resp.ContainerResponses[0].Envs).To(HaveKeyWithValue("PCIDEVICE_FAKE_COM_FAKE_INFO", info))
+		})
+	})
 	DescribeTable("allocating with CDI",
 		func(req *pluginapi.AllocateRequest, expectedRespLength int, shouldFail bool) {
 			rp := mocks.ResourcePool{}

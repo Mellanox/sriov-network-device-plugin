@@ -156,8 +156,30 @@ func (rs *resourceServer) Allocate(ctx context.Context, rqt *pluginapi.AllocateR
 		containerResp.Envs = envs
 		resp.ContainerResponses = append(resp.ContainerResponses, containerResp)
 	}
-	glog.Infof("AllocateResponse send: %+v", resp)
+	glog.Infof("AllocateResponse send: %+v", redactEnvs(resp))
 	return resp, nil
+}
+
+// redactEnvs returns a copy of resp for logging, with the value of every
+// environment variable replaced. The *_INFO variable carries the resource's
+// additionalInfo, which can hold values meant only for the workload, and the
+// log is readable by others on the node.
+func redactEnvs(resp *pluginapi.AllocateResponse) *pluginapi.AllocateResponse {
+	redacted := &pluginapi.AllocateResponse{}
+	for _, cr := range resp.ContainerResponses {
+		envs := make(map[string]string, len(cr.Envs))
+		for name := range cr.Envs {
+			envs[name] = "<redacted>"
+		}
+		redacted.ContainerResponses = append(redacted.ContainerResponses, &pluginapi.ContainerAllocateResponse{
+			Envs:        envs,
+			Mounts:      cr.Mounts,
+			Devices:     cr.Devices,
+			Annotations: cr.Annotations,
+			CDIDevices:  cr.CDIDevices,
+		})
+	}
+	return redacted
 }
 
 func (rs *resourceServer) ListAndWatch(empty *pluginapi.Empty, stream pluginapi.DevicePlugin_ListAndWatchServer) error {

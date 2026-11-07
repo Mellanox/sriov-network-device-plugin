@@ -184,6 +184,47 @@ var _ = Describe("Resource manager", func() {
 				Expect(rm.configList[1].SelectorObjs).To(HaveLen(2))
 			})
 		})
+		Context("when the config has additionalInfo", func() {
+			var err error
+			BeforeEach(func() {
+				testErr := os.MkdirAll("/tmp/sriovdp", 0755)
+				if testErr != nil {
+					panic(testErr)
+				}
+				testErr = os.WriteFile("/tmp/sriovdp/test_config", []byte(`{
+						"resourceList": [{
+								"resourceName": "intel_sriov_netdevice",
+								"selectors": {"vendors": ["8086"]},
+								"additionalInfo": {"*": {"token": "s3cr3t"}}
+							}
+						]
+					}`), 0644)
+				if testErr != nil {
+					panic(testErr)
+				}
+				err = rm.readConfig()
+			})
+			AfterEach(func() {
+				testErr := os.RemoveAll("/tmp/sriovdp")
+				if testErr != nil {
+					panic(testErr)
+				}
+				rm = nil
+				cp = nil
+			})
+			It("should keep the additionalInfo values in the loaded config", func() {
+				Expect(err).NotTo(HaveOccurred())
+				Expect(rm.configList).To(HaveLen(1))
+				Expect(rm.configList[0].AdditionalInfo).To(HaveKeyWithValue("*", types.AdditionalInfo{"token": "s3cr3t"}))
+			})
+			It("should redact the additionalInfo values in a copy for logging", func() {
+				redacted := redactedConfig(rm.configList[0])
+				Expect(redacted.ResourceName).To(Equal("intel_sriov_netdevice"))
+				Expect(redacted.AdditionalInfo).To(HaveKeyWithValue("*", types.AdditionalInfo{"token": "<redacted>"}))
+				Expect(fmt.Sprintf("%+v", redacted)).NotTo(ContainSubstring("s3cr3t"))
+				Expect(rm.configList[0].AdditionalInfo["*"]).To(HaveKeyWithValue("token", "s3cr3t"))
+			})
+		})
 	})
 	Describe("validating configuration", func() {
 		var fs *utils.FakeFilesystem
