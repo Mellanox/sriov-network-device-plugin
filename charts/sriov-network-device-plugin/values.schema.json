@@ -3,7 +3,7 @@
   "type": "object",
   "properties": {
     "pciConfig": {
-      "description": "Inline device plugin config. Mirrors the checks in cmd/sriovdp/manager.go so a bad config fails at install time instead of on the node.",
+      "description": "Inline device plugin config. Mirrors the checks in cmd/sriovdp/manager.go so a bad config fails at install time instead of on the node. It also requires resourcePrefix, which sriovdp does not: the chart does not pass -resource-prefix, so a resource without one would be advertised as intel.com/<resourceName>.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -14,7 +14,7 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["resourceName", "selectors"],
+            "required": ["resourceName", "resourcePrefix", "selectors"],
             "properties": {
               "resourceName":    { "type": "string", "pattern": "^[a-zA-Z0-9_-]+$" },
               "resourcePrefix":  { "type": "string", "pattern": "^[a-zA-Z0-9._-]+$" },

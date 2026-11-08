@@ -1,7 +1,7 @@
 # .security-triage.yaml
 version: "1.0"
 project: "sriov-network-device-plugin"
-last_updated: "2026-11-05T00:00:00Z"
+last_updated: "2026-11-07T00:00:00Z"
 
 repository_exposure_classification:
   visibility: "Public"
@@ -16,7 +16,24 @@ service_exposure_classification:
   confirmed_by: "branch owner (NVIDIA SDN team)"
   date: "2026-11-05"
 
-false_positives: []
+false_positives:
+  - slug: "sriovdpchecker-exit-0-when-no-resource-applies"
+    title: "sriovdpchecker reports healthy when every resource is skipped"
+    file: "cmd/sriovdpchecker/main.go"
+    reason: >
+      Intended. The checker skips a resource only when it cannot have devices
+      on this node: none of its pfNames is a local SR-IOV PF, or no PCI
+      device matches its vendors, devices and drivers. sriovdp then has no
+      devices, server or socket for it either, and logs the empty pool, so
+      there is nothing to check. Exec probes and Docker HEALTHCHECK only
+      distinguish zero from non-zero, so a distinct "nothing checked" result
+      would be a failure, and a failure only restarts the container, which
+      cannot add devices. The DaemonSet runs on every node, so failing here
+      would restart-loop every node without those NICs. Each probe checks
+      again, so once a matching device appears the resource is checked, the
+      missing socket fails the probe, and the restarted sriovdp serves it.
+    triaged_by: "branch owner (NVIDIA SDN team)"
+    date: "2026-11-07"
 
 accepted_risks: []
 
