@@ -3,10 +3,12 @@
 
 # Default values for sriov-device-plugin.
 
+global:
+  # -- registry/project prepended to image.repository when it does not include a registry host
+  imageRepositoryPrefix: ""
+
 # -- namespace where all the device plugin's resources must be deployed
 namespace: kube-system
-# -- registry/project prepended to image.repository when it does not include a registry host
-imageRepositoryPrefix: ""
 # -- whether to use image digest
 useImageDigest: false
 # -- name of the secret used to pull container images

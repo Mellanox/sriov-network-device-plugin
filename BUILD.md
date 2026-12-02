@@ -54,7 +54,7 @@ file that needs an SPDX header.
 ```bash
 helm lint charts/sriov-network-device-plugin
 helm template t charts/sriov-network-device-plugin \
-  --set imageRepositoryPrefix=registry.example.com/sdn --set image.tag=v1 \
+  --set global.imageRepositoryPrefix=registry.example.com/sdn --set image.tag=v1 \
   --set testHook.enable=true > /dev/null
 go install github.com/norwoodj/helm-docs/cmd/helm-docs@v1.14.2
 "$(go env GOPATH)/bin/helm-docs" -c charts/sriov-network-device-plugin
@@ -78,7 +78,7 @@ make image TAG=<your-registry>/sriov-dp:<tag>
 To deploy the image you built with the chart, set `image.repository` and
 `image.tag`. The chart ships no default tag, so rendering fails until you
 supply one. If `image.repository` does not start with a registry host, also
-set `imageRepositoryPrefix`. To pin the image by digest instead, set
+set `global.imageRepositoryPrefix`. To pin the image by digest instead, set
 `useImageDigest` and `image.sha256`.
 
 Hardware tests (real SR-IOV NICs, kernel modules such as `vfio-pci`) are not
