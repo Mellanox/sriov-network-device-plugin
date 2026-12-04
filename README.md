@@ -38,6 +38,7 @@
     - [Virtual environments with no iommu](#virtual-environments-with-no-iommu)
   - [Multi Architecture Support](#multi-architecture-support)
   - [Container Device Interface](#container-device-interface)
+  - [Chart for a local build](#chart-for-a-local-build)
   - [Issues and Contributing](#issues-and-contributing)
 
 ## SR-IOV Network Device Plugin
@@ -736,6 +737,25 @@ $ DOCKERFILE=Dockerfile make image
 
 ## Container Device Interface
 To enable Container Device Interface (CDI) deployment please the see [CDI](deployments/cdi/README.md).
+
+## Chart for a local build
+
+`make helm` packages the chart into `build/helm` with `$IMAGE_REGISTRY/sriov-dp:$IMAGE_TAG`
+as its image. `BUILD=1` builds that image first, and `PLATFORMS` builds it for several
+platforms. It never pushes. Defaults: `localhost` and the 8-character `HEAD` SHA. A pinned
+`yq` v4 is installed into `bin/` on first use.
+
+```sh
+export IMAGE_REGISTRY=registry.example.com/team
+export IMAGE_TAG="$(git rev-parse --short HEAD)"   # optional; defaults to the 8-character HEAD SHA
+
+make helm
+make helm BUILD=1
+make helm BUILD=1 PLATFORMS=linux/amd64,linux/arm64
+
+# On nodes without /etc/pcidp/config.json (e.g. Kind), add --set pciInfoInConfigMap=true
+helm install sriov-device-plugin build/helm/sriov-device-plugin-*.tgz
+```
 
 ## Issues and Contributing
 
