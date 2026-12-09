@@ -10,6 +10,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/stretchr/testify/mock"
 	pluginapi "k8s.io/kubelet/pkg/apis/deviceplugin/v1beta1"
 
 	CDImocks "github.com/k8snetworkplumbingwg/sriov-network-device-plugin/pkg/cdi/mocks"
@@ -284,6 +285,7 @@ var _ = Describe("Server", func() {
 			}
 			rp.ResourcePool.(*mocks.ResourcePool).
 				On("GetResourceName").Return("fake.com").
+				On("GetDevices").Return(map[string]*pluginapi.Device{addr: {ID: addr, Health: "Healthy"}}).
 				On("GetDeviceSpecs", []string{addr}).Return([]*pluginapi.DeviceSpec{}).
 				On("GetEnvs", "fake.com", []string{addr}).Return(map[string]string{}, nil).
 				On("GetMounts", []string{addr}).Return([]*pluginapi.Mount{}).
@@ -314,6 +316,8 @@ var _ = Describe("Server", func() {
 			rp := mocks.ResourcePool{}
 			rp.On("GetResourceName").
 				Return("fake.com").
+				On("GetDevices").
+				Return(map[string]*pluginapi.Device{"00:00.01": {ID: "00:00.01", Health: "Healthy"}}).
 				On("GetDeviceFiles").
 				Return(map[string]string{"00:00.01": "/dev/fake"}).
 				On("GetDeviceSpecs", []string{"00:00.01"}).
@@ -337,7 +341,11 @@ var _ = Describe("Server", func() {
 			}
 
 			if shouldFail {
-				Expect(err).To(HaveOccurred())
+				// The error names only the unknown ID, and nothing is
+				// written for a container that was checked before it.
+				Expect(err).To(MatchError(ContainSubstring("[00:00.02]")))
+				Expect(resp).To(BeNil())
+				rp.AssertNotCalled(GinkgoT(), "StoreDeviceInfoFile", mock.Anything, mock.Anything)
 			} else {
 				Expect(err).NotTo(HaveOccurred())
 			}
@@ -349,9 +357,26 @@ var _ = Describe("Server", func() {
 			1,
 			false,
 		),
-		PEntry("allocating deviceID that does not exist",
+		Entry("allocating deviceID that does not exist",
 			&pluginapi.AllocateRequest{
 				ContainerRequests: []*pluginapi.ContainerAllocateRequest{{DevicesIDs: []string{"00:00.02"}}},
+			},
+			0,
+			true,
+		),
+		Entry("allocating a deviceID that exists with one that does not",
+			&pluginapi.AllocateRequest{
+				ContainerRequests: []*pluginapi.ContainerAllocateRequest{{DevicesIDs: []string{"00:00.01", "00:00.02"}}},
+			},
+			0,
+			true,
+		),
+		Entry("allocating a deviceID that does not exist in a later container",
+			&pluginapi.AllocateRequest{
+				ContainerRequests: []*pluginapi.ContainerAllocateRequest{
+					{DevicesIDs: []string{"00:00.01"}},
+					{DevicesIDs: []string{"00:00.02"}},
+				},
 			},
 			0,
 			true,
@@ -381,6 +406,8 @@ var _ = Describe("Server", func() {
 			rp := mocks.ResourcePool{}
 			rp.On("GetResourceName").
 				Return("fake.com").
+				On("GetDevices").
+				Return(map[string]*pluginapi.Device{"00:00.01": {ID: "00:00.01", Health: "Healthy"}}).
 				On("GetDeviceFiles").
 				Return(map[string]string{"00:00.01": "/dev/fake"}).
 				On("GetDeviceSpecs", []string{"00:00.01"}).
@@ -419,7 +446,7 @@ var _ = Describe("Server", func() {
 			1,
 			false,
 		),
-		PEntry("allocating deviceID that does not exist",
+		Entry("allocating deviceID that does not exist",
 			&pluginapi.AllocateRequest{
 				ContainerRequests: []*pluginapi.ContainerAllocateRequest{{DevicesIDs: []string{"00:00.02"}}},
 			},
