@@ -128,6 +128,11 @@ func (rs *resourceServer) Allocate(ctx context.Context, rqt *pluginapi.AllocateR
 	glog.Infof("Allocate() called with %+v", rqt)
 	resp := new(pluginapi.AllocateResponse)
 
+	if err := rs.checkDevicesInPool(rqt.ContainerRequests); err != nil {
+		glog.Errorf("refusing to allocate: %v", err)
+		return nil, err
+	}
+
 	for _, container := range rqt.ContainerRequests {
 		containerResp := new(pluginapi.ContainerAllocateResponse)
 
@@ -164,6 +169,23 @@ func (rs *resourceServer) Allocate(ctx context.Context, rqt *pluginapi.AllocateR
 	}
 	glog.Infof("AllocateResponse send: %+v", redactEnvs(resp))
 	return resp, nil
+}
+
+// returns an error if any requested device ID is not in the resource pool.
+func (rs *resourceServer) checkDevicesInPool(containers []*pluginapi.ContainerAllocateRequest) error {
+	devices := rs.resourcePool.GetDevices()
+	var unknownIDs []string
+	for _, container := range containers {
+		for _, id := range container.DevicesIDs {
+			if _, ok := devices[id]; !ok {
+				unknownIDs = append(unknownIDs, id)
+			}
+		}
+	}
+	if len(unknownIDs) > 0 {
+		return fmt.Errorf("device IDs %v are not in resource pool %s", unknownIDs, rs.resourcePool.GetResourceName())
+	}
+	return nil
 }
 
 // checkVFIOGroupIsolation re-checks, at allocation time, that no requested
