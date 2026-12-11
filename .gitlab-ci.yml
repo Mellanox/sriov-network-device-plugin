@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+include:
+  - project: 'sdn/sdn-cicd'
+    file: 'gitlab-cicd/sriov-dp-gitlab-ci.yaml'
+    ref: 'main'
+    rules:
+      - when: always

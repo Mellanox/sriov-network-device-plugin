@@ -1,0 +1,16 @@
+# This yaml describes how to build, deploy, test and submit artifacts for NV SRIOV-DP
+
+projectID: 18976
+
+cicd:
+  deployment_mode: NGN-ic
+
+test:
+  cicd-tests:
+    ic:
+      run-groups:
+        - all-ic
+
+# Promote signed image values into the embedded chart on the current branch.
+artifacts:
+  promote: no
