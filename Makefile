@@ -18,6 +18,20 @@ COVERAGE_PROFILE = $(COVERAGE_DIR)/cover.out
 # Docker image
 DOCKERFILE?=$(CURDIR)/images/Dockerfile
 TAG?=ghcr.io/k8snetworkplumbingwg/sriov-network-device-plugin
+# Image and chart for `make helm`
+IMAGE_REGISTRY ?= localhost
+# With BUILD=1, a comma-separated platform list builds a multi-platform image with buildx.
+PLATFORMS ?=
+# Computed once per make run so the image build and the packaged chart agree.
+ifeq ($(origin IMAGE_TAG),undefined)
+IMAGE_TAG := $(shell git rev-parse --short=8 HEAD)
+endif
+CHART := charts/sriov-network-device-plugin
+CHART_IMAGE := $(IMAGE_REGISTRY)/$(shell awk '/^  repository:/ {print $$2; exit}' $(CHART)/values.yaml):$(IMAGE_TAG)
+# Output directory for the chart packaged by `make helm`.
+HELM_OUTPUT_DIR ?= build/helm
+# Staging directory, unique per make process so concurrent packaging runs do not share it.
+HELM_STAGE_DIR := build/helm-stage-$(shell echo $$PPID)
 # Docker arguments - To pass proxy for Docker invoke it as 'make image HTTP_POXY=http://192.168.0.1:8080'
 DOCKERARGS=
 ifdef HTTP_PROXY
@@ -68,6 +82,11 @@ MOCKERY = $(BINDIR)/mockery
 $(MOCKERY): | $(BINDIR) ; $(info  installing mockery...)
 	$(call go-install-tool,$(MOCKERY),github.com/vektra/mockery/v2@latest)
 
+YQ = $(BINDIR)/yq
+YQ_VERSION ?= v4.54.3
+$(YQ): | $(BINDIR) ; $(info  installing yq...)
+	$(call go-install-tool,$(YQ),github.com/mikefarah/yq/v4@$(YQ_VERSION))
+
 TEST_TARGETS := test-default test-verbose test-race
 .PHONY: $(TEST_TARGETS) test
 test-verbose: ARGS=-v            ## Run tests in verbose mode with coverage reporting
@@ -96,6 +115,35 @@ deps-update: ; $(info  Updating dependencies...) @ ## Update dependencies
 .PHONY: image
 image: ; $(info Building Docker image...) @ ## Build SR-IOV Network device plugin docker image
 	$Q docker build -t $(TAG) -f $(DOCKERFILE)  $(CURDIR) $(DOCKERARGS)
+
+.PHONY: helm
+# Package the chart with imageRepositoryPrefix=$(IMAGE_REGISTRY),
+# image.tag=$(IMAGE_TAG) and no image digest as defaults. The image is not
+# built unless BUILD=1 is set, and it is never pushed. With BUILD=1, PLATFORMS
+# (e.g. linux/amd64,linux/arm64) builds a multi-platform image with buildx
+# instead of a host-architecture one. The chart in the source tree is not
+# modified.
+helm: | $(YQ) ; @ ## Package the Helm chart for IMAGE_REGISTRY/IMAGE_TAG (BUILD=1 also builds the image)
+ifeq ($(BUILD),1)
+ifeq ($(PLATFORMS),)
+	$Q $(MAKE) image TAG=$(CHART_IMAGE)
+else
+	@docker info -f '{{ .DriverStatus }}' | grep -q io.containerd.snapshotter \
+		|| { echo "PLATFORMS=$(PLATFORMS) needs Docker's containerd image store to load a multi-platform image; enable it and retry"; exit 1; }
+	$Q docker buildx build --platform $(PLATFORMS) --load -t $(CHART_IMAGE) -f $(DOCKERFILE) $(CURDIR) $(DOCKERARGS)
+endif
+endif
+	@rm -rf $(HELM_STAGE_DIR) && mkdir -p $(HELM_STAGE_DIR) $(HELM_OUTPUT_DIR)
+	cp -R $(CHART) $(HELM_STAGE_DIR)/
+	IMAGE_REGISTRY='$(IMAGE_REGISTRY)' IMAGE_TAG='$(IMAGE_TAG)' $(YQ) -i \
+		'.imageRepositoryPrefix = strenv(IMAGE_REGISTRY) | .image.tag = strenv(IMAGE_TAG) | .image.tag style="double" | .image.sha256 = "" | .useImageDigest = false' \
+		$(HELM_STAGE_DIR)/$(notdir $(CHART))/values.yaml
+	@helm template $(HELM_STAGE_DIR)/$(notdir $(CHART)) \
+		| grep -qE 'image: "?$(CHART_IMAGE)"?$$' \
+		|| { echo "packaged chart does not use $(CHART_IMAGE)"; exit 1; }
+	helm package $(HELM_STAGE_DIR)/$(notdir $(CHART)) -d $(HELM_OUTPUT_DIR)
+	@rm -rf $(HELM_STAGE_DIR)
+	@echo "Chart uses image $(CHART_IMAGE)"
 
 .PHONY: clean
 clean: ; $(info  Cleaning...) @ ## Cleanup everything
