@@ -1,4 +1,12 @@
-# Collapsed all previous releases to 1.0.9
+# 1.1.0
+
+- move `imageRepositoryPrefix` under `global`, so one prefix relocates the images of
+  every chart in an umbrella
+
+# 1.0.9
+
+Collapses all releases up to 1.0.9.
+
 - remove the `affinityTemplate` value; use `affinity` instead
 - validate an inline `pciConfig` with values.schema.json; every resource must set `resourcePrefix`
 - run /usr/bin/sriovdp and /usr/bin/sriovdpchecker, and mount only /var/log/sriovdp from the host
