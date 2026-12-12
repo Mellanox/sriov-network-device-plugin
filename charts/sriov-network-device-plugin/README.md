@@ -200,6 +200,15 @@ false
 			<td>name of the container registry hosting the images</td>
 		</tr>
 		<tr>
+			<td>global.imageRepositoryPrefix</td>
+			<td>string</td>
+			<td><pre lang="json">
+""
+</pre>
+</td>
+			<td>registry/project prepended to image.repository when it does not include a registry host</td>
+		</tr>
+		<tr>
 			<td>image</td>
 			<td>object</td>
 			<td><pre lang="json">
@@ -220,15 +229,6 @@ false
 </pre>
 </td>
 			<td>name of the secret used to pull container images</td>
-		</tr>
-		<tr>
-			<td>imageRepositoryPrefix</td>
-			<td>string</td>
-			<td><pre lang="json">
-""
-</pre>
-</td>
-			<td>registry/project prepended to image.repository when it does not include a registry host</td>
 		</tr>
 		<tr>
 			<td>namespace</td>
