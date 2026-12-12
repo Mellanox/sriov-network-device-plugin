@@ -117,7 +117,7 @@ image: ; $(info Building Docker image...) @ ## Build SR-IOV Network device plugi
 	$Q docker build -t $(TAG) -f $(DOCKERFILE)  $(CURDIR) $(DOCKERARGS)
 
 .PHONY: helm
-# Package the chart with imageRepositoryPrefix=$(IMAGE_REGISTRY),
+# Package the chart with global.imageRepositoryPrefix=$(IMAGE_REGISTRY),
 # image.tag=$(IMAGE_TAG) and no image digest as defaults. The image is not
 # built unless BUILD=1 is set, and it is never pushed. With BUILD=1, PLATFORMS
 # (e.g. linux/amd64,linux/arm64) builds a multi-platform image with buildx
@@ -136,7 +136,7 @@ endif
 	@rm -rf $(HELM_STAGE_DIR) && mkdir -p $(HELM_STAGE_DIR) $(HELM_OUTPUT_DIR)
 	cp -R $(CHART) $(HELM_STAGE_DIR)/
 	IMAGE_REGISTRY='$(IMAGE_REGISTRY)' IMAGE_TAG='$(IMAGE_TAG)' $(YQ) -i \
-		'.imageRepositoryPrefix = strenv(IMAGE_REGISTRY) | .image.tag = strenv(IMAGE_TAG) | .image.tag style="double" | .image.sha256 = "" | .useImageDigest = false' \
+		'.global.imageRepositoryPrefix = strenv(IMAGE_REGISTRY) | .image.tag = strenv(IMAGE_TAG) | .image.tag style="double" | .image.sha256 = "" | .useImageDigest = false' \
 		$(HELM_STAGE_DIR)/$(notdir $(CHART))/values.yaml
 	@helm template $(HELM_STAGE_DIR)/$(notdir $(CHART)) \
 		| grep -qE 'image: "?$(CHART_IMAGE)"?$$' \
