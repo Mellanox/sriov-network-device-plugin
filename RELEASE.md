@@ -23,7 +23,7 @@ is based on an older upstream commit (see the baseline in
 
 ## Chart version numbers
 
-From the release after 1.0.10, the chart `version` follows
+From 1.1.0 onwards, the chart `version` follows
 [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html):
 
 - **Major:** a change that needs action on an existing installation, such as a
@@ -33,7 +33,7 @@ From the release after 1.0.10, the chart `version` follows
 - **Patch:** fixes, dependency and CVE updates, and image rebuilds that need no
   change to existing values.
 
-Releases up to 1.0.10 increased only the patch number, including releases that
+Releases up to 1.0.9 increased only the patch number, including releases that
 added features or removed values; see the chart's
 [CHANGELOG.md](charts/sriov-network-device-plugin/CHANGELOG.md). `appVersion`
 is a build identifier, not a semantic version.

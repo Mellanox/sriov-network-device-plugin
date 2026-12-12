@@ -5,7 +5,7 @@ apiVersion: v2
 name: sriov-device-plugin
 description: A Helm chart to deploy SR-IOV network device plugin for kubernetes
 type: application
-version: 1.0.9
+version: 1.2.0-pr
 keywords:
   - Virtual Functions
   - VF
@@ -16,4 +16,4 @@ maintainers:
     url: https://github.com/Mellanox/sriov-network-device-plugin/tree/nais
 sources:
   - https://github.com/Mellanox/sriov-network-device-plugin/tree/nais
-appVersion: "2026-04.commitID"
+appVersion: "2026-12.commitID"
