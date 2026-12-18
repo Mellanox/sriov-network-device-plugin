@@ -5,7 +5,7 @@ apiVersion: v2
 name: sriov-device-plugin
 description: A Helm chart to deploy SR-IOV network device plugin for kubernetes
 type: application
-version: 1.1.0
+version: 1.1.1
 keywords:
   - Virtual Functions
   - VF

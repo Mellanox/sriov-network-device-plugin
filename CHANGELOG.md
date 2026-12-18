@@ -13,6 +13,15 @@ is produced and which versions are supported. Small fixes and internal
 refactoring are omitted. The Helm chart keeps its own per-release notes in
 [charts/sriov-network-device-plugin/CHANGELOG.md](charts/sriov-network-device-plugin/CHANGELOG.md).
 
+## 1.1.1
+
+### Fixed
+
+- `Allocate` fails a request that asks for a device ID the resource pool does
+  not have. It previously answered such a request successfully, with no device
+  specs, mounts or environment variables for the unknown ID, so the container
+  started without the device it asked for.
+
 ## 1.1.0
 
 ### Added

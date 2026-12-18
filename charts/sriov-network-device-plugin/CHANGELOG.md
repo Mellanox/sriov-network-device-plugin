@@ -1,3 +1,8 @@
+# 1.1.1
+
+- fail an allocation request that asks for a device ID the resource pool does not
+  have, instead of starting a container with none of the devices it asked for
+
 # 1.1.0
 
 - move `imageRepositoryPrefix` under `global`, so one prefix relocates the images of
